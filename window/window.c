@@ -25,7 +25,7 @@
 #include "tesmio_api.h"
 
 #define TAG "fenster"
-#define VERSION "1.4"
+#define VERSION "1.5"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -123,12 +123,14 @@ static const unsigned kFontRVA[] = { 0x9DF328u, 0x9DF330u, 0x9DF338u, 0x9DF340u,
 // with the old, freed font -> crash in C3DDLL64+0x5814E at the next building window.
 typedef struct { void* f; float size; int usable; } FontSlotLive;
 static FontSlotLive g_live[sizeof kFontRVA / sizeof kFontRVA[0]];
+static volatile int g_texStale;        // 1.5: the game has thrown its pictures away (another world), so the remembered ones are gone too
 static void ActivateFonts(void)
 {
     EnterCriticalSection(&g_fontLock);
     for (unsigned i = 0; i < sizeof kFontRVA / sizeof kFontRVA[0]; i++) {
         void* f = *(void**)(g_exe + kFontRVA[i]);
         if (f == g_live[i].f) continue;
+        if (g_live[i].f) g_texStale = 1;
         g_live[i].f = f; g_live[i].usable = 0; g_live[i].size = 0;
         if (!f || !H->readablePtr(f, 16)) continue;
         g_live[i].size = e_FontSize(f); g_live[i].usable = g_live[i].size > 4 && g_live[i].size < 100;
@@ -417,7 +419,7 @@ static void api_clearAll(void)
 {
     EnterCriticalSection(&g_lock);
     for (int i = 0; i < MAXWIN; i++) g_win[i].used = 0;
-    g_norder = 0; g_evHead = g_evTail = 0;
+    g_norder = 0; g_evHead = g_evTail = 0; g_texStale = 1;
     LeaveCriticalSection(&g_lock);
 }
 static int api_poll(FensterEvent* ev)
@@ -687,7 +689,8 @@ static void Frame(void)
 {
     g_uact = 0; g_frameNo++; ExpireBuildingWindows(); NvStep(); UHookTex();
     static int sz; if ((sz & 255) == 0) ScreenSize();
-    ActivateFonts();   // every frame: loading another save creates the fonts anew   // fonts from the game's global pointers
+    ActivateFonts();   // every frame: loading another save creates the fonts anew
+    if (g_texStale) { g_texStale = 0; if (g_ntex) LOG("pictures are fetched again"); g_ntex = 0; g_ulast = 0; }
     sz++;
     // C3DVECTOR3 can be bigger than 12 bytes -> generous buffer for the return value
     __attribute__((aligned(16))) float mbuf[16] = { 0 }; e_Mouse(Input(), (V3*)mbuf); g_mx = mbuf[0]; g_my = mbuf[1];

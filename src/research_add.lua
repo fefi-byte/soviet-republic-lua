@@ -114,6 +114,11 @@ local function in_game(d)
     if d.place == "academy" then t = t .. T{ de = " Nur in der Akademie.", en = " Academy only." } end
     ui.replace_text(textnr(d.name), T(d.title)); ui.replace_text(textnr(d.name) + 1, t)
   end
+  local where = d.place and (PLACE_OF[d.place] or d.place)
+  if where and #building_types(where) == 0 then
+    log("research_add '" .. d.name .. "': " .. (d.place == "academy" and "it needs the academy (workshop building 9100000700), which is not installed"
+      or "there is no building type '" .. where .. "'") .. " - no building offers this research. Set place = \"<beginning of a building type with storage>\"")
+  end
   if d.place and not research_only(d.name .. "!", PLACE_OF[d.place] or d.place) then log("research_add '" .. d.name .. "': place not set") end
   if d.material and next(d.material) and not research_material(d.name, d.material) then log("research_add '" .. d.name .. "': unknown resource in material") end
   if #d.after > 1 then research_requires(d.name, d.after) end

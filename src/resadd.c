@@ -26,7 +26,7 @@ static void GoodsMerge(void)                                          // once at
     lua_State* s = luaL_newstate(); if (!s) { free(before_); return; }
     luaL_requiref(s, "_G", luaopen_base, 1); luaL_requiref(s, "table", luaopen_table, 1); luaL_requiref(s, "string", luaopen_string, 1);
     luaL_requiref(s, "math", luaopen_math, 1); luaL_requiref(s, "utf8", luaopen_utf8, 1); lua_settop(s, 0);
-    lua_pushnil(s); lua_setglobal(s, "dofile"); lua_pushnil(s); lua_setglobal(s, "loadfile");
+    Harden(s);
     lua_pushcfunction(s, l_log); lua_setglobal(s, "log"); lua_pushcfunction(s, l_log); lua_setglobal(s, "print");
     lua_pushboolean(s, 0); lua_setglobal(s, "WR_LIVE"); lua_pushstring(s, VERSION); lua_setglobal(s, "WRSR_LUA_VERSION");
     if (luaL_loadbufferx(s, (const char*)kResourceAdd, sizeof kResourceAdd, "=resource_add", "t") != LUA_OK) LOG("resource_add: %s", lua_tostring(s, -1));
@@ -37,7 +37,7 @@ static void GoodsMerge(void)                                          // once at
             DefRun(s, names[i], 0); lua_settop(s, 0);
         }
         lua_getglobal(s, "__resource_merge"); lua_pushstring(s, before_ ? before_ : "");
-        if (lua_pcall(s, 1, 3, 0) != LUA_OK) LOG("resources: %s", lua_tostring(s, -1));
+        if (CountedCall(s, 1, 3, 200000000) != LUA_OK) LOG("resources: %s", lua_tostring(s, -1));
         else {
             for (int i = 1; lua_rawgeti(s, 2, i) == LUA_TSTRING; ++i) { LOG("resources: %s", lua_tostring(s, -1)); lua_pop(s, 1); } lua_settop(s, 3);
             lua_pushnil(s);

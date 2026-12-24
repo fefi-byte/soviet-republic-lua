@@ -127,7 +127,7 @@ static void NeedTick(void)                                      // game tick, at
 static void NeedSave(const char* dir)
 {
     HappySave(dir);
-    size_t l = strlen(dir); if (l >= 7 && !strcmp(dir + l - 7, "_reload")) return; char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\needs.bin", dir);
+    size_t l = strlen(dir); if (l >= 8 && !strcmp(dir + l - 8, "\\_reload")) return; char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\needs.bin", dir);
     unsigned char** v; int np = NeedPersons(&v), nn = g_nneed; if (!nn || np <= 0) { DeleteFileA(p); return; }
     FILE* f = fopen(p, "wb"); if (!f) { LOG("could not write %s", p); return; }
     unsigned short* q = (unsigned short*)malloc((size_t)np * nn * 2 + 2);

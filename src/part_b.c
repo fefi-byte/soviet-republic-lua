@@ -21,18 +21,10 @@ static int l_print(lua_State* s)
     if (g_out) { Out(line, len); Out("\n", 1); } else LOG("%s", line);
     return 0;
 }
-static LARGE_INTEGER g_t0, g_freq; static int g_limitMs = 200;
-static void TimeHook(lua_State* s, lua_Debug* ar)
-{
-    (void)ar; LARGE_INTEGER t; QueryPerformanceCounter(&t);
-    if ((t.QuadPart - g_t0.QuadPart) * 1000 / g_freq.QuadPart > g_limitMs) luaL_error(s, "time limit (%d ms) exceeded", g_limitMs);
-}
+#include "sandbox.c"
 static int Call(lua_State* s, int nargs, int nres, const char* what)
 {
-    QueryPerformanceCounter(&g_t0);
-    lua_sethook(s, TimeHook, LUA_MASKCOUNT, 10000);
-    int r = lua_pcall(s, nargs, nres, 0);
-    lua_sethook(s, 0, 0, 0);
+    int r = TimedCall(s, nargs, nres);
     if (r != LUA_OK) {
         const char* e = lua_tostring(s, -1); if (!e) e = "?";
         LOG("error in %s: %s", what, e);
@@ -41,7 +33,8 @@ static int Call(lua_State* s, int nargs, int nres, const char* what)
     }
     return r == LUA_OK;
 }
-static void NeedGame(lua_State* s) { if (!g_onGame) luaL_error(s, "only possible while the game is running (not paused)"); }
+// all Lua runs in the tick since 0.9.1; stays as a safety net for functions that change the game
+static void NeedGame(lua_State* s) { if (!g_onGame) luaL_error(s, "only possible in the game tick"); }
 
 // ---------------------------------------------------------------- Lua: buildings
 #define MT_B "wrsr.building"
@@ -360,25 +353,25 @@ static DWORD WINAPI ProfThread(void* u)
 }
 static int l_profile_start(lua_State* s)
 {
-    if (g_profOn) return luaL_error(s, "profile laeuft schon");
-    if (!g_gameTid) return luaL_error(s, "Spielthread noch unbekannt");
+    if (g_profOn) return luaL_error(s, "a profile is already running");
+    if (!g_gameTid) return luaL_error(s, "the game thread is not known yet - let the game run for a moment");
     g_profMs = (int)luaL_optinteger(s, 1, 1);
     if (!g_profRip) { g_profRip = (unsigned*)malloc(PROF_MAX * 4); g_profDay = (unsigned short*)malloc(PROF_MAX * 2); }
-    if (!g_profRip || !g_profDay) return luaL_error(s, "kein Speicher");
+    if (!g_profRip || !g_profDay) return luaL_error(s, "not enough memory");
     g_profN = 0; g_profOn = 1; g_profTh = CreateThread(0, 0, ProfThread, 0, 0, 0);
     lua_pushboolean(s, g_profTh != 0); return 1;
 }
 static int l_profile_stop(lua_State* s)
 {
-    const char* fn = luaL_checkstring(s, 1);
+    const char* fn = luaL_checkstring(s, 1); if (!FileNameOk(fn)) return luaL_error(s, "file name: only letters, digits, _ - and .");
     g_profOn = 0; if (g_profTh) { WaitForSingleObject(g_profTh, 2000); CloseHandle(g_profTh); g_profTh = 0; }
     char path[MAX_PATH]; snprintf(path, sizeof path, "%s\\%s", g_console, fn);
-    FILE* f = fopen(path, "w"); if (!f) return luaL_error(s, "kann %s nicht schreiben", path);
+    FILE* f = fopen(path, "w"); if (!f) return luaL_error(s, "could not write %s", path);
     for (LONG i = 0; i < g_profN; i++) fprintf(f, "%X %u\n", g_profRip[i], g_profDay[i]);
     fclose(f); lua_pushinteger(s, g_profN); return 1;
 }
 static int l_service_register(lua_State* s) { lua_pushboolean(s, svc_register(luaL_checkstring(s, 1))); return 1; }
-// service_job{ office = b, target = b, res = { spezialkomponenten = 0.3, steel = 0.2 }, workers = 2 } -> id | nil, Grund
+// service_job{ office = b, target = b, res = { spezialkomponenten = 0.3, steel = 0.2 }, workers = 2 } -> id | nil, reason
 static int l_service_job_(lua_State* s);
 static int l_service_job(lua_State* s) { RdFlush(); int r = l_service_job_(s); RdFlush(); return r; }
 static int l_service_job_(lua_State* s)
@@ -486,7 +479,7 @@ static int l_resource(lua_State* s)
     lua_pushnumber(s, *(float*)(r + 0x58)); lua_setfield(s, -2, "price_usd");   // 0.4.6: +0x58 is dollar (swapped before)
     lua_pushnumber(s, *(float*)(r + 0x5C)); lua_setfield(s, -2, "price_rub");
     lua_pushnumber(s, *(float*)(r + 0x60)); lua_setfield(s, -2, "list_usd");   // Preisliste Zollfenster, $ (0.4.6)
-    lua_pushnumber(s, *(float*)(r + 0x64)); lua_setfield(s, -2, "list_rub");   // Preisliste Zollfenster, Rubel
+    lua_pushnumber(s, *(float*)(r + 0x64)); lua_setfield(s, -2, "list_rub");   // price list in the customs window, roubles
     lua_pushnumber(s, *(float*)(r + 0x78)); lua_setfield(s, -2, "base_usd");
     lua_pushnumber(s, *(float*)(r + 0x7C)); lua_setfield(s, -2, "base_rub");
     return 1;
@@ -552,6 +545,7 @@ static int l_research_set_(lua_State* s);
 static int l_research_set(lua_State* s) { RdFlush(); int r = l_research_set_(s); RdFlush(); return r; }
 static int l_research_set_(lua_State* s)
 {
+    NeedGame(s);
     int n; unsigned char* b = ResearchList(&n); const char* nm = luaL_checkstring(s, 1);
     double v = luaL_checknumber(s, 2); if (v < 0) v = 0; if (v > 1) v = 1;
     for (int i = 0; b && i < n; ++i) if (!strcmp((char*)(b + i * RS_STRIDE), nm)) {
@@ -647,7 +641,7 @@ static int l_debug_type_b(lua_State* s) { unsigned char* t = TypeOf(ToB(s, 1)); 
 // (office+0xC70) to plugins\lua\console\<file> (to find the fields of the vehicle types)
 static int l_debug_dump_vtype(lua_State* s)
 {
-    unsigned char* o = ToB(s, 1); int idx = (int)luaL_checkinteger(s, 2); const char* fn = luaL_checkstring(s, 3);
+    unsigned char* o = ToB(s, 1); int idx = (int)luaL_checkinteger(s, 2); const char* fn = luaL_checkstring(s, 3); if (!FileNameOk(fn)) return luaL_error(s, "file name: only letters, digits, _ - and .");
     unsigned char** vb = (unsigned char**)(o + 0xC70);
     if (!rd(vb, 16) || !vb[0] || vb[1] <= vb[0] || idx < 0 || idx >= (int)((vb[1] - vb[0]) / 8)) { lua_pushnil(s); return 1; }
     unsigned char* v = ((unsigned char**)vb[0])[idx];
@@ -664,8 +658,9 @@ static int l_debug_set_day_(lua_State* s);
 static int l_debug_set_day(lua_State* s) { RdFlush(); int r = l_debug_set_day_(s); RdFlush(); return r; }
 static int l_debug_set_day_(lua_State* s)
 {
+    NeedGame(s);
     int d = (int)luaL_checkinteger(s, 1); if (d < 1) d = 1; if (d > 365) d = 365;
-    *(int*)(World() + W_DAY) = d - 1; return 0;   // intern 0..364
+    *(int*)(World() + W_DAY) = d - 1; return 0;   // 0..364 inside the game
 }
 // debug_people(b): persons in the building (vector +0xBC0): { edu, age, job = building or nil, p66 = raw pointer as a number }
 static int l_debug_people(lua_State* s)
@@ -696,6 +691,7 @@ static int l_debug_set_education_(lua_State* s);
 static int l_debug_set_education(lua_State* s) { RdFlush(); int r = l_debug_set_education_(s); RdFlush(); return r; }
 static int l_debug_set_education_(lua_State* s)
 {
+    NeedGame(s);
     unsigned char* b = ToB(s, 1); float v = (float)luaL_checknumber(s, 2); float minAge = (float)luaL_optnumber(s, 3, -1);
     unsigned char** vec = (unsigned char**)(b + B_WORKERS); int k = 0;
     if (!rd(vec, 16) || !vec[0] || vec[1] < vec[0] || vec[1] - vec[0] > 8 * 20000) { lua_pushinteger(s, 0); return 1; }
@@ -799,9 +795,10 @@ static int l_citizens_status_add_(lua_State* s);
 static int l_citizens_status_add(lua_State* s) { RdFlush(); int r = l_citizens_status_add_(s); RdFlush(); return r; }
 static int l_citizens_status_add_(lua_State* s)
 {
+    NeedGame(s);
     int idx = (int)luaL_checkinteger(s, 1); float d = (float)luaL_checknumber(s, 2);
     float mn = (float)luaL_optnumber(s, 3, 0), mx = (float)luaL_optnumber(s, 4, idx == 9 ? 3 : 1);
-    if (idx < 0 || idx > 15) return luaL_error(s, "stelle 0..15");
+    if (idx < 0 || idx > 15) return luaL_error(s, "index 0..15");
     unsigned char** v; int nb = Buildings(&v), k = 0;
     for (int i = 0; i < nb; ++i) {
         unsigned char* b = v[i]; unsigned char* t = TypeOf(b);
@@ -837,7 +834,7 @@ static int l_debug_stats(lua_State* s)
 // citizens_status_avg(index) -> mean, count over all residents (person+0xD8+4*index), 0.5.3
 static int l_citizens_status_avg(lua_State* s)
 {
-    int idx = (int)luaL_checkinteger(s, 1); if (idx < 0 || idx > 15) return luaL_error(s, "stelle 0..15");
+    int idx = (int)luaL_checkinteger(s, 1); if (idx < 0 || idx > 15) return luaL_error(s, "index 0..15");
     unsigned char** v; int nb = Buildings(&v), k = 0; double sum = 0;
     for (int i = 0; i < nb; ++i) {
         unsigned char* b = v[i]; unsigned char* t = TypeOf(b);
@@ -949,11 +946,11 @@ static int MakeRule(lua_State* s, int t, int forceId, int save)
     OptStr(s, t, "tag", r->tag, sizeof r->tag); r->tagBit = TagBit(r->tag, 1);
     r->kind = (int)OptNum(s, t, "kind", -1); r->category = (int)OptNum(s, t, "category", -1);
     r->eduBelow = OptNum(s, t, "education_below", -1); r->eduMin = OptNum(s, t, "education_min", -1);
-    char cur[8]; OptStr(s, t, "currency", cur, sizeof cur); r->currency = !_stricmp(cur, "usd") ? 1 : !_stricmp(cur, "rub") ? 2 : 0;   // 1 = +0x58/+0x78 (Dollar), 2 = +0x5C/+0x7C (Rubel)
+    char cur[8]; OptStr(s, t, "currency", cur, sizeof cur); r->currency = !_stricmp(cur, "usd") ? 1 : !_stricmp(cur, "rub") ? 2 : 0;   // 1 = +0x58/+0x78 (dollars), 2 = +0x5C/+0x7C (roubles)
     char bd[8]; OptStr(s, t, "border", bd, sizeof bd); r->border = !_stricmp(bd, "west") ? 3 : !_stricmp(bd, "east") ? 4 : 0;
     lua_getfield(s, t, "set"); if (lua_isnumber(s, -1)) { r->hasSet = 1; r->set = (float)lua_tonumber(s, -1); } lua_pop(s, 1);
     r->mul = OptNum(s, t, "mul", 1); r->add = OptNum(s, t, "add", 0);
-    float days = OptNum(s, t, "days", 0); r->until = days > 0 ? Today() + (int)days : (int)OptNum(s, t, "until", 0);
+    float days = OptNum(s, t, "days", 0); r->until = days > 0 ? Today() + (days < 1 ? 1 : (int)days) - 1 : (int)OptNum(s, t, "until", 0);
     if (z == Z_STATUS && !r->text[0]) { r->used = 0; return luaL_error(s, "rule: status_text needs text"); }
     r->id = forceId > 0 ? forceId : g_nextId++;
     if (r->id >= g_nextId) g_nextId = r->id + 1;
@@ -1049,45 +1046,39 @@ static void Fire(const char* name, PushArg push, void* u)
 static void PushResearchArg(void* u) { PushResearch(L, (unsigned char*)u); }
 static void PushBuildingArg(void* u) { PushB(L, (unsigned char*)u); }
 
-// ---------------------------------------------------------------- serialisation (data)
-static void Ser(lua_State* s, int idx, FILE* f, int depth)
-{
-    idx = lua_absindex(s, idx);
-    switch (lua_type(s, idx)) {
-    case LUA_TNUMBER: if (lua_isinteger(s, idx)) fprintf(f, "%lld", (long long)lua_tointeger(s, idx)); else { double v = lua_tonumber(s, idx); if (v != v) fputs("(0/0)", f); else if (v > 1.7e308) fputs("1e999", f); else if (v < -1.7e308) fputs("-1e999", f); else fprintf(f, "%.17g", v); } break;
-    case LUA_TBOOLEAN: fputs(lua_toboolean(s, idx) ? "true" : "false", f); break;
-    case LUA_TSTRING: { size_t l; const char* v = lua_tolstring(s, idx, &l); fputc('"', f);
-        for (size_t i = 0; i < l; ++i) { unsigned char c = v[i]; if (c == '"' || c == '\\') fprintf(f, "\\%c", c); else if (c < 32) fprintf(f, "\\%03d", c); else fputc(c, f); }
-        fputc('"', f); break; }
-    case LUA_TTABLE:
-        if (depth > 20) { fputs("nil", f); break; }
-        fputs("{", f);
-        lua_pushnil(s);
-        while (lua_next(s, idx)) {
-            int kt = lua_type(s, -2), vt = lua_type(s, -1);
-            if ((kt == LUA_TSTRING || kt == LUA_TNUMBER) && (vt == LUA_TNUMBER || vt == LUA_TSTRING || vt == LUA_TBOOLEAN || vt == LUA_TTABLE)) {
-                fputs("[", f); Ser(s, -2, f, depth + 1); fputs("]=", f); Ser(s, -1, f, depth + 1); fputs(",", f);
-            }
-            lua_pop(s, 1);
-        }
-        fputs("}", f); break;
-    default: fputs("nil", f);
-    }
-}
+// ---------------------------------------------------------------- saving and loading of data (Ser: sandbox.c)
 static void NeedSave(const char* dir); static void NeedFileRead(const char* dir);      // needs.c
-static void SaveTo(const char* dir)
+static int SaveTo(const char* dir)                          // 0 = nothing written, an older file is still there
 {
-    char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\lua.save.lua", dir);
-    FILE* f = fopen(p, "wb"); if (!f) { LOG("could not write %s", p); return; }
+    char p[MAX_PATH * 2], tmp[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\lua.save.lua", dir); snprintf(tmp, sizeof tmp, "%s\\lua.save.tmp", dir);
+    SerOut o; memset(&o, 0, sizeof o); FILE* f = o.f = fopen(tmp, "wb"); if (!f) { LOG("could not write %s", tmp); return 0; }
     fputs("-- WRSR Lua: data of this save (written automatically)\nreturn {\n", f);
-    fputs("data=", f); lua_getglobal(L, "data"); Ser(L, -1, f, 0); lua_pop(L, 1); fputs(",\n", f);
-    fputs("building_data=", f); lua_getglobal(L, "building_data"); Ser(L, -1, f, 0); lua_pop(L, 1); fputs(",\n", f);
+    fputs("data=", f); lua_getglobal(L, "data"); Ser(L, -1, &o, 0); lua_pop(L, 1); fputs(",\n", f);
+    fputs("building_data=", f); lua_getglobal(L, "building_data"); Ser(L, -1, &o, 0); lua_pop(L, 1); fputs(",\n", f);
     fputs("rules={\n", f);
-    for (int i = 0; i < MAXRULES; ++i) if (g_rules[i].used && g_rules[i].save) { PushRule(L, &g_rules[i]); Ser(L, -1, f, 0); lua_pop(L, 1); fputs(",\n", f); }
-    fputs("},\n}\n", f); fclose(f);
-    LOG("saved: %s", p); NeedSave(dir);
+    for (int i = 0; i < MAXRULES; ++i) if (g_rules[i].used && g_rules[i].save) { PushRule(L, &g_rules[i]); Ser(L, -1, &o, 0); lua_pop(L, 1); fputs(",\n", f); }
+    fputs("},\n}\n", f); int bad = ferror(f); if (fclose(f)) bad = 1;
+    if (o.back) LOG("data: %d reference(s) from a table back to itself or to a table around it - saved as nil", o.back);
+    NeedSave(dir);
+    if (o.n > SER_MAX) { DeleteFileA(tmp); LOG("data and building_data are larger than %d MB - NOT saved: %s", (int)(SER_MAX >> 20), p); return 0; }
+    if (bad || !MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(tmp); LOG("could not write %s", p); return 0; }
+    LOG("saved: %s", p); return 1;
 }
-static char g_loadDir[MAX_PATH * 2]; static DWORD g_loadAt; static int g_loadReal;   // 0.7.0: g_loadReal = workers.bin wurde gelesen, also wirklich loadedN
+// 0.9.1: the game is saved before the first tick after loading (still paused): the Lua state still belongs to the world before.
+// The files of the loaded save are copied as they are; from = NULL: new world without data, old files in the target folder go away.
+static void SaveCarry(const char* from, const char* to, int quiet)
+{
+    static const char* const kFile[] = { "lua.save.lua", "needs.bin", "happiness.bin" };
+    char a[MAX_PATH * 2], b[MAX_PATH * 2];
+    if (from && GetFullPathNameA(from, sizeof a, a, NULL) && GetFullPathNameA(to, sizeof b, b, NULL) && !_stricmp(a, b)) { if (!quiet) LOG("saved before the first tick: %s keeps its data", to); return; }
+    for (int i = 0; i < 3; ++i) {
+        snprintf(b, sizeof b, "%s\\%s", to, kFile[i]); if (from) snprintf(a, sizeof a, "%s\\%s", from, kFile[i]);
+        if (!from || GetFileAttributesA(a) == INVALID_FILE_ATTRIBUTES) DeleteFileA(b);
+        else if (!CopyFileA(a, b, FALSE)) LOG("could not copy %s to %s", a, b); }
+    if (quiet) return;
+    if (from) LOG("saved before the first tick: data copied from %s to %s", from, to); else LOG("saved before the first tick of a new world: %s has no data", to);
+}
+static char g_loadDir[MAX_PATH * 2];                        // save that has been loaded (its workers.bin was read), until the first tick of its world
 static int LoadTableC(lua_State* s)   // protected: the saved table is argument 1
 {
     lua_getfield(s, 1, "data"); if (lua_istable(s, -1)) lua_setglobal(s, "data"); else lua_pop(s, 1);
@@ -1105,7 +1096,7 @@ static void LoadFrom(const char* dir)
     NeedFileRead(dir);
     char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\lua.save.lua", dir);
     if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) { LOG("no lua.save.lua in %s - fresh data", dir); return; }
-    if (luaL_loadfilex(L, p, "t") != LUA_OK || lua_pcall(L, 0, 1, 0) != LUA_OK) { LOG("error loading %s: %s - copy kept as lua.save.bad.lua", p, lua_tostring(L, -1)); lua_pop(L, 1);
+    if (luaL_loadfilex(L, p, "t") != LUA_OK || CountedCall(L, 0, 1, 200000000) != LUA_OK) { LOG("error loading %s: %s - copy kept as lua.save.bad.lua", p, lua_tostring(L, -1)); lua_pop(L, 1);
         char q[MAX_PATH * 2]; snprintf(q, sizeof q, "%s\\lua.save.bad.lua", dir); CopyFileA(p, q, FALSE); return; }
     if (lua_istable(L, -1)) {
         lua_pushcfunction(L, LoadTableC); lua_insert(L, -2);
@@ -1134,7 +1125,7 @@ static char* ReadResearchIni(void)
     if (!t) { char e[MAX_PATH]; GetModuleFileNameA((HMODULE)H->exeModule, e, sizeof e); char* s = strrchr(e, '\\'); if (s) *s = 0; snprintf(p, sizeof p, "%s\\media_soviet\\research\\research.ini", e); t = ReadAll(p); }
     return t;
 }
-static int FindInto(const char* rel, char names[][MAX_PATH], int n, int max)      // rel\*.lua, Namen relativ zu g_dir
+static int FindInto(const char* rel, char names[][MAX_PATH], int n, int max)      // rel\*.lua, names relative to g_dir
 {
     char pat[MAX_PATH * 2]; snprintf(pat, sizeof pat, "%s\\%s\\*.lua", g_dir, rel); int a = n;
     WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
@@ -1193,10 +1184,9 @@ static void Prelude(const unsigned char* t, size_t n, const char* name)
     char c[40]; snprintf(c, sizeof c, "=%s", name);
     if (luaL_loadbufferx(L, (const char*)t, n, c, "t") != LUA_OK) { LOG("%s: %s", name, lua_tostring(L, -1)); lua_pop(L, 1); } else Call(L, 0, 0, name);
 }
-static void DefHook(lua_State* s, lua_Debug* d) { (void)d; luaL_error(s, "script takes too long"); }
 static int DefRun(lua_State* s, const char* was, int nr)     // function is on top; nr return values
 {
-    lua_sethook(s, DefHook, LUA_MASKCOUNT, 20000000); int r = lua_pcall(s, 0, nr, 0); lua_sethook(s, 0, 0, 0);
+    int r = CountedCall(s, 0, nr, 20000000);
     if (r != LUA_OK) { const char* e = lua_tostring(s, -1); LOG("%s: %s", was, e ? e : "error"); lua_pop(s, 1); return 0; }
     return 1;
 }
@@ -1209,7 +1199,7 @@ static int ResearchMerge(char* out, size_t nout)
     lua_State* s = luaL_newstate(); int ok = 0; if (!s) { free(before_); return 0; }
     luaL_requiref(s, "_G", luaopen_base, 1); luaL_requiref(s, "table", luaopen_table, 1); luaL_requiref(s, "string", luaopen_string, 1);
     luaL_requiref(s, "math", luaopen_math, 1); luaL_requiref(s, "utf8", luaopen_utf8, 1); lua_settop(s, 0);
-    lua_pushnil(s); lua_setglobal(s, "dofile"); lua_pushnil(s); lua_setglobal(s, "loadfile");
+    Harden(s);
     lua_pushcfunction(s, l_log); lua_setglobal(s, "log"); lua_pushcfunction(s, l_log); lua_setglobal(s, "print");
     lua_pushboolean(s, 0); lua_setglobal(s, "WR_LIVE"); lua_pushstring(s, VERSION); lua_setglobal(s, "WRSR_LUA_VERSION");
     if (luaL_loadbufferx(s, (const char*)kResearchAdd, sizeof kResearchAdd, "=research_add", "t") == LUA_OK && DefRun(s, "research_add", 0)) {
@@ -1219,7 +1209,7 @@ static int ResearchMerge(char* out, size_t nout)
             DefRun(s, names[i], 0); lua_settop(s, 0);
         }
         lua_getglobal(s, "__research_merge"); lua_pushstring(s, before_);
-        if (lua_pcall(s, 1, 3, 0) != LUA_OK) LOG("research/: %s", lua_tostring(s, -1));
+        if (CountedCall(s, 1, 3, 200000000) != LUA_OK) LOG("research/: %s", lua_tostring(s, -1));
         else {
             for (int i = 1; lua_rawgeti(s, 2, i) == LUA_TSTRING; ++i) { LOG("research: %s", lua_tostring(s, -1)); lua_pop(s, 1); } lua_settop(s, 3);
             lua_pushnil(s);
@@ -1823,12 +1813,13 @@ static void NewState(void)
     luaL_requiref(L, "string", luaopen_string, 1); luaL_requiref(L, "math", luaopen_math, 1);
     luaL_requiref(L, "utf8", luaopen_utf8, 1); luaL_requiref(L, "coroutine", luaopen_coroutine, 1);
     lua_settop(L, 0);
-    lua_pushnil(L); lua_setglobal(L, "dofile"); lua_pushnil(L); lua_setglobal(L, "loadfile");
+    Harden(L);
     for (const luaL_Reg* f = kFuncs; f->name; ++f) { lua_pushcfunction(L, f->func); lua_setglobal(L, f->name); }
     luaL_newmetatable(L, MT_B);
     lua_pushcfunction(L, b_index); lua_setfield(L, -2, "__index");
     lua_pushcfunction(L, b_tostring); lua_setfield(L, -2, "__tostring");
     lua_pushcfunction(L, b_eq); lua_setfield(L, -2, "__eq");
+    lua_pushliteral(L, "building"); lua_setfield(L, -2, "__metatable");      // 0.9.1: scripts cannot reach the metatable
     lua_pop(L, 1);
     lua_newtable(L); lua_newtable(L); lua_pushcfunction(L, world_index); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); lua_setglobal(L, "world");
     lua_newtable(L);
@@ -1844,7 +1835,7 @@ static void NewState(void)
 static void ReloadState(void)
 {
     char tmp[MAX_PATH]; snprintf(tmp, sizeof tmp, "%s\\_reload", g_dir); CreateDirectoryA(tmp, 0);
-    SaveTo(tmp);
+    if (!SaveTo(tmp)) { LOG("Lua not reloaded - the data could not be saved"); return; }
     NewState();
     LoadFrom(tmp);
     RunScripts();
@@ -1855,19 +1846,22 @@ static void ReloadState(void)
 // ---------------------------------------------------------------- save/load detection (stats.ini)
 typedef FILE* (__cdecl* t_fopen)(const char*, const char*); static t_fopen o_fopen;
 typedef errno_t (__cdecl* t_fopen_s)(FILE**, const char*, const char*); static t_fopen_s o_fopen_s;
+// 0.9.1: compressed saves (.zip) go through media_soviet/terrain_reload: the game writes the files there and packs the folder,
+// for loading it unpacks the zip there.
+static int IsSavePath(const char* path) { return strstr(path, "save") || strstr(path, "terrain_reload"); }
 static int SaveDirOf(const char* path, char* dir, size_t n)
 {
     if (!path) return 0; size_t len = strlen(path);
     if (len < 10 || _stricmp(path + len - 9, "stats.ini")) return 0;
-    if (!strstr(path, "save")) return 0;
+    if (!IsSavePath(path)) return 0;
     snprintf(dir, n, "%.*s", (int)(len - 10), path); return 1;
 }
 // 0.7.1: if a good used by the save is missing, the game crashes while reading the buildings; the loader only warns afterwards (stats.ini).
 // So this happens here, when buildings.bin is opened: compare the save's list of goods (tesmioloader.save.ini) with the current one.
 static void GoodsMissing(const char* path, size_t l)
 {
-    static char seenDir[MAX_PATH * 2]; char dir[MAX_PATH * 2], ini[MAX_PATH * 2], abs[MAX_PATH * 3], list[MAX_PATH * 2], buf[8192], z[8]; wchar_t missingNames[600] = L""; int n = 0;
-    snprintf(dir, sizeof dir, "%.*s", (int)(l - 14), path); if (!strcmp(dir, seenDir)) return; strcpy(seenDir, dir);
+    static DWORD seenAt; static char seenDir[MAX_PATH * 2]; char dir[MAX_PATH * 2], ini[MAX_PATH * 2], abs[MAX_PATH * 3], list[MAX_PATH * 2], buf[8192], z[8]; wchar_t missingNames[600] = L""; int n = 0;
+    snprintf(dir, sizeof dir, "%.*s", (int)(l - 14), path); if (!strcmp(dir, seenDir) && GetTickCount() - seenAt < 10000) return; strcpy(seenDir, dir); seenAt = GetTickCount();   // opened twice per load
     snprintf(ini, sizeof ini, "%s\\tesmioloader.save.ini", dir); if (!GetFullPathNameA(ini, sizeof abs, abs, NULL) || GetFileAttributesA(abs) == INVALID_FILE_ATTRIBUTES) return;
     if (g_goodsOk) strcpy(list, g_goodsIni); else snprintf(list, sizeof list, "%s\\resources.ini", H->pluginDir);
     int an = GetModuleHandleA("resources.dll") != 0; DWORD r = GetPrivateProfileSectionA("resources", buf, sizeof buf, abs); if (!r || r >= sizeof buf - 2) return;
@@ -1883,15 +1877,31 @@ static void GoodsMissing(const char* path, size_t l)
         : L"This save needs goods from a mod that is missing:\n\n%ls\nLoading it will crash the game. Please put the mod back (plugins\\lua\\mods or plugins\\resources.ini) and restart.\n\nQuit the game now?", missingNames); t[1599] = 0;
     if (MessageBoxW(NULL, t, L"Workers & Resources ++", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) == IDYES) TerminateProcess(GetCurrentProcess(), 0);
 }
+#define NSAMPLE 8
+static unsigned char* g_sample[NSAMPLE]; static unsigned g_sampleKey[NSAMPLE];
+static unsigned KeyHash(unsigned char* b) { char k[128]; Key(b, k, sizeof k); unsigned h = 2166136261u; for (char* p = k; *p; ++p) h = (h ^ (unsigned char)*p) * 16777619u; return h; }
+static int SameWorld(void)                                  // does one of the buildings sampled in the last tick still exist?
+{
+    for (int i = 0; i < NSAMPLE; ++i) if (g_sample[i] && IsBuilding(g_sample[i]) && KeyHash(g_sample[i]) == g_sampleKey[i]) return 1;
+    return 0;
+}
 static void NoteOpen(const char* path, const char* mode)
 {
-    { size_t k = path ? strlen(path) : 0; if (mode && mode[0] == 'r' && k > 15 && !_stricmp(path + k - 13, "buildings.bin") && strstr(path, "save")) GoodsMissing(path, k); }
+    { size_t k = path ? strlen(path) : 0; if (mode && mode[0] == 'r' && k > 15 && !_stricmp(path + k - 13, "buildings.bin") && IsSavePath(path)) GoodsMissing(path, k); }
     char dir[MAX_PATH * 2]; size_t l = path ? strlen(path) : 0;
-    if (mode && mode[0] == 'r' && l > 12 && !_stricmp(path + l - 11, "workers.bin") && strstr(path, "save")) {   // a save is being loaded, not just looked at in the menu
-        EnterCriticalSection(&g_L); snprintf(g_loadDir, sizeof g_loadDir, "%.*s", (int)(l - 12), path); g_loadAt = GetTickCount(); g_loadReal = 1; LeaveCriticalSection(&g_L); return; }
+    if (mode && mode[0] == 'r' && l > 12 && !_stricmp(path + l - 11, "workers.bin") && IsSavePath(path)) {   // a save is being loaded, not just looked at in the menu
+        EnterCriticalSection(&g_L); snprintf(g_loadDir, sizeof g_loadDir, "%.*s", (int)(l - 12), path);
+        if (strstr(path, "terrain_reload")) {               // the game empties this folder soon: keep our files
+            snprintf(dir, sizeof dir, "%s\\_zip", g_dir); CreateDirectoryA(dir, 0); SaveCarry(g_loadDir, dir, 1); strcpy(g_loadDir, dir); }
+        LeaveCriticalSection(&g_L); return; }
+    if (mode && mode[0] == 'r' && l > 14 && !_stricmp(path + l - 13, "buildings.bin") && !IsSavePath(path)) {     // a map: new game, not the save whose loading was broken off
+        EnterCriticalSection(&g_L); g_loadDir[0] = 0; LeaveCriticalSection(&g_L); return; }
     if (!mode || !SaveDirOf(path, dir, sizeof dir)) return;
-    if (mode[0] == 'w') { EnterCriticalSection(&g_L); if (L) SaveTo(dir); LeaveCriticalSection(&g_L); }
-    else if (mode[0] == 'r') { EnterCriticalSection(&g_L); if (!g_loadReal) { strncpy(g_loadDir, dir, sizeof g_loadDir - 1); g_loadAt = GetTickCount(); } LeaveCriticalSection(&g_L); }
+    if (mode[0] != 'w') return;                             // reading stats.ini means nothing: the load menu does it for every save
+    EnterCriticalSection(&g_L);
+    if (g_loadDir[0]) SaveCarry(g_loadDir, dir, 0);            // loaded, but no tick yet
+    else { RefreshSorted(); if (L && SameWorld()) SaveTo(dir); else SaveCarry(NULL, dir, 0); }
+    LeaveCriticalSection(&g_L);
 }
 static FILE* ResOpen(t_fopen o, const char* p, const char* m)
 {
@@ -1950,11 +1960,8 @@ static void RunConsole(void)
 }
 
 // ---------------------------------------------------------------- world tick
-#define NSAMPLE 8
-static unsigned char* g_sample[NSAMPLE]; static unsigned g_sampleKey[NSAMPLE];
 static int g_lastDay = -1, g_lastMonth = -1, g_lastYear = -1;
 static DWORD g_lastConsole;
-static unsigned KeyHash(unsigned char* b) { char k[128]; Key(b, k, sizeof k); unsigned h = 2166136261u; for (char* p = k; *p; ++p) h = (h ^ (unsigned char)*p) * 16777619u; return h; }
 static void Expire(void)
 {
     int today = Today(), hit = 0;
@@ -1963,6 +1970,7 @@ static void Expire(void)
     if (hit) Invalidate();
 }
 static unsigned char* g_site[1024]; static int g_nSite; static int g_siteScanPending;   // construction sites waiting to finish
+// Runs in every frame while a world is loaded, also while the game is paused (then without time passing), never while it loads or saves.
 static void TickDetour(void* world)
 {
     if (g_hpFast > 1) *(float*)(g_exe + 0xA1EEF0) /= g_hpFast;                          // tests only: bigger time steps
@@ -1973,13 +1981,11 @@ static void TickDetour(void* world)
     InterlockedIncrement64(&g_cnt[0]);
     unsigned char* w = World();
     EnterCriticalSection(&g_L); int rdb = RdBegin();
-    g_onGame = 1; g_lastTick = GetTickCount();
+    g_onGame = 1;
     RefreshSorted();
     // a different world: none of the sampled buildings exists any more
-    int same = 0;
-    for (int i = 0; i < NSAMPLE; ++i) if (g_sample[i] && IsBuilding(g_sample[i]) && KeyHash(g_sample[i]) == g_sampleKey[i]) { same = 1; break; }
-    if (g_loadDir[0] && !g_loadReal && GetTickCount() - g_loadAt > 120000) g_loadDir[0] = 0;   // only browsed, never loaded
-    if (g_nsorted > 0 && (!L || !same || (g_loadDir[0] && g_loadReal))) {
+    int same = SameWorld();
+    if (g_nsorted > 0 && (!L || !same || g_loadDir[0])) {
         ProducedReset();                    // new world: production counters start over
         NewState();
         if (g_loadDir[0]) LoadFrom(g_loadDir);
@@ -1987,12 +1993,12 @@ static void TickDetour(void* world)
         g_lastDay = *(int*)(w + W_DAY); g_lastYear = *(int*)(w + W_YEAR); g_lastMonth = MonthOf(g_lastDay);
         // 0.3.2: construction sites that are already in the save are not tracked: after loading,
         // the copy of the name (+0x4) of many FINISHED buildings is empty for days - they counted as construction sites and
-        // caused ~90 false on_building_built. Only construction sites are tracked that appear after
-        // entstehen (on_construction_started -> on_building_built).
+        // caused ~90 false on_building_built. Only construction sites that appear later
+        // are tracked (on_construction_started -> on_building_built).
         g_nSite = 0; g_siteScanPending = 0;
         Fire("load", 0, 0);
         free(g_needFile.d); g_needFile.d = 0; g_needFile.n = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;      // later the positions no longer match
-        g_loadDir[0] = 0; g_loadReal = 0; g_nNew = 0;
+        g_loadDir[0] = 0; g_nNew = 0;
         LOG("Lua ready (%d buildings)", g_nsorted);
     }
     {   static DWORD lastSample;   // refreshed once a second, keys cost a GetPosition each
@@ -2035,20 +2041,6 @@ static void TickDetour(void* world)
     g_onGame = 0; RdEnd(rdb);
     LeaveCriticalSection(&g_L);
 }
-// while the game is paused the tick does not run: the console still answers (reads only)
-static DWORD WINAPI PausedConsole(void* u)
-{
-    (void)u;
-    for (;;) {
-        Sleep(80); static DWORD lastCons;                             // 0.6.0: windows and keys react faster while paused, the console still every 250 ms
-        if (GetTickCount() - g_lastTick < 1000) continue;
-        EnterCriticalSection(&g_L);
-        if (L) { RefreshSorted(); UiPoll(); KeyPoll(); if (GetTickCount() - lastCons > 250) { lastCons = GetTickCount(); RunConsole(); CheckReload(); } }
-        LeaveCriticalSection(&g_L);
-    }
-    return 0;
-}
-
 // ---------------------------------------------------------------- research has been read (0.5.3)
 // Hook at exe+0x310A60 (reads research.ini). Afterwards: tie the filter workshop to its research (scrubber.c, W&R++) and
 // "$WR_UNLOCK_BUILDING <end of name>" from the research.ini in the VFS: the research of that block additionally unlocks all
@@ -2085,7 +2077,7 @@ static void ResLoadDetour(void)
     WrUnlocks();
 }
 
-// ---------------------------------------------------------------- alte scrubber.dll sperren (0.5.3)
+// ---------------------------------------------------------------- block the old scrubber.dll (0.5.3)
 // TesmioLoader loads plugins in alphabetical order with LoadLibraryExW (an import of tesmioloader.dll). lua comes before scrubber,
 // so lua redirects this import: scrubber*.dll is not loaded, the loader writes "failed to load (5)".
 static int IsScrubberName(const wchar_t* n)
@@ -2172,7 +2164,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
     g_cache = (Cache*)calloc(CACHE, sizeof(Cache)); g_wear = (WearEntry*)malloc(65536 * sizeof(WearEntry));
     g_getPos = (t_GetPos)GetProcAddress((HMODULE)host->engineModule, "?GetPosition@C3D_NODE@@QEAA?AVC3DVECTOR3@@XZ");
     if (!host->installInlineHook(g_exe + RVA_WORLDTICK, (void*)TickDetour, (void**)&g_origTick, kTickSig, sizeof kTickSig, "lua world tick"))
-        { LOG("world tick does not match 1.2.0.9 - off"); return 1; }
+        { LOG("world tick (exe+0x%X) looks different: another game version than 1.2.0.9, or another plugin hooks it - lua stays off", RVA_WORLDTICK); return 1; }
     if (!host->installInlineHook(g_exe + RVA_PRODSTEP, (void*)ProdDetour, (void**)&g_origProd, kProdSig, sizeof kProdSig, "lua factory step"))
         LOG("factory step not hooked - targets production/output/input inactive");
     if (!host->installInlineHook(g_exe + RVA_EFFIC, (void*)EffDetour, (void**)&g_origEff, kEffSig, sizeof kEffSig, "lua productivity"))
@@ -2239,7 +2231,6 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "_wfopen", (void*)h_ewfopen, (void**)&o_ewfopen, "lua save engine _wfopen");
     }
     FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
-    CreateThread(0, 0, PausedConsole, 0, 0, 0);
     LOG("ready: scripts in %s, console %s\\command.lua", g_dir, g_console);
     return 0;
 }

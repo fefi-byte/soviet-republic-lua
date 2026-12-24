@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.0).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.1).
 
 ## Contents
 1. Setup
@@ -63,7 +63,8 @@ end)
 
 - Every call is protected: an error goes to the log, the game keeps running.
 - Time limit: one call may take at most `time_limit_ms` (default 200 ms), then it is aborted.
-- Lua libraries: `string`, `table`, `math`, `utf8`, `coroutine`. Not available: `io`, `os`, `debug`, `require`, `dofile`, `loadfile`.
+- A `pcall` in the script does not extend the time limit: once it is exceeded, the whole call ends.
+- Lua libraries: `string`, `table`, `math`, `utf8`, `coroutine`. Not available: `io`, `os`, `debug`, `require`, `dofile`, `loadfile`, `string.dump`, `__gc` in metatables. `load` only takes text, no bytecode.
 
 ### 3.1 Your own mod (0.6.0)
 
@@ -161,7 +162,7 @@ Several matching rules are applied in the order they were created; factors multi
 
 | Field | Effect |
 |---|---|
-| `days = 365` | the rule ends after 365 game days |
+| `days = 365` | the rule works for 365 game days, today included |
 | `save = true` | the rule is saved with the game |
 
 Without `save`, a rule is **only saved if it has a duration**. Rules a script creates itself while loading should not be saved – otherwise they exist twice after the next load.
@@ -264,7 +265,7 @@ Only `name`, `title` and `cost` are required.
 | Field | Meaning |
 |---|---|
 | `year` | not available before this year |
-| `place` | `"academy"`, or the beginning of a building type such as `"university_technical"`. Default: universities; with `material` the academy, because universities have no storage |
+| `place` | `"academy"`, or the beginning of a building type such as `"university_technical"`. Default: universities; with `material` the academy, because universities have no storage. The academy is a workshop building (9100000700) that is **not** part of this plugin: without it give your own research building with storage in `place`, otherwise no building offers the research (the log says so) |
 | `unlocks` | `"workshop number/folder"` of a building (or a list) that stays locked until the research is done |
 | `icon` | name of another research whose picture is used. Your own picture: `media_soviet/research/<name>.png` in the vfs folder |
 | `active` | function: runs when the research is finished and again after every loading (for effects) |
@@ -365,7 +366,7 @@ happiness_model{
 
 ## 6. Actions
 
-Only while the game is running (not from the console while paused):
+From events, callbacks and the console, also while the game is paused:
 
 | Function | Effect |
 |---|---|
@@ -392,7 +393,8 @@ Known finance categories (confirmed): `vehicle_import`, `vehicle_export`. More f
 
 - `data` is a table for the whole republic, `b.data` one per building.
 - Content: numbers, strings, booleans and tables of those (no functions, no building objects).
-- When the game saves (autosave too), the plugin writes `lua.save.lua` into the save folder (`media_soviet/save/<name>/`), together with every rule with `save = true` or a duration.
+- When the game saves (autosave too), the plugin writes `lua.save.lua` into the save folder (`media_soviet/save/<name>/`), together with every rule with `save = true` or a duration. Compressed saves (`.zip`) contain the file as well (0.9.1).
+- Tables are written by value. A reference from a table back to itself or to a table around it becomes `nil` (the log says so). More than 64 MB are not saved.
 - On load the file of the loaded save is read. Without it, the data starts empty.
 - A save loaded without the plugin simply ignores the file.
 
@@ -404,7 +406,7 @@ data.experience.fabric = (data.experience.fabric or 0) + 1
 ## 8. Console
 
 1. Write Lua into `plugins/lua/console/command.lua` (optional first line `--id 17`).
-2. The plugin runs it (in the game tick; while paused read-only) and deletes the file.
+2. The plugin runs it (in the game tick, also while the game is paused) and deletes the file.
 3. The result is in `plugins/lua/console/answer.txt`: `print` output, return values, errors; it ends with `--end <id>`.
 
 A command starting with `=` returns the expression: `= world.year`.
@@ -493,6 +495,10 @@ Version 0.9.0 was tested in the running game without other Lua mods, with a save
 - the car dealer fix: no save with a dealer was at hand
 - `resource_add` with `transport` (a good from scratch) and own 3D models of the load
 
+New in 0.9.1, tested the same way: compressed saves, switching between saves and to a new game, own windows after loading, time limit, `load`, tables with references back, rules with `days`. `tests/run.sh` checks time limit, `load` and the saving of tables outside the game.
+
+The plugin Exhaust Filters (`scrubber.dll` 1.17.0) works next to this one, but not together with goods of your own: `resources.dll` of the TesmioLoader then uses the same place in the game, and Exhaust Filters does not start.
+
 ## 11. Examples
 
 | File | Content |
@@ -546,7 +552,7 @@ w:image { tex="editor/window_eye.png", w=48, h=48 }
 
 - Coordinates: windows in screen pixels, elements relative to the content (below the title bar).
 - Colours: `0xAARRGGBB` or `"#RRGGBB"`. Font sizes: the nearest font of the game (13.6 / 17.6 / 19.2 / 20 / 24 / 32).
-- Callbacks (`on_click`, `on_change`, `on_close`) run in the game tick; while paused in the console thread (then read-only).
+- Callbacks (`on_click`, `on_change`, `on_close`) run in the game tick, also while the game is paused.
 - **Reload:** when a file in `plugins/lua` is saved, the plugin rebuilds the Lua state after about 1 s, as on loading: `data`, `building_data` and saved rules stay, windows are created anew. No restart of the game needed.
 
 ### 13.1 Rows in building windows (`on_building_window`)

@@ -285,7 +285,7 @@ static void UiOpen(lua_State* s)
         {"close", w_close}, {"move", w_move}, {"rect", w_rect}, {"replace", w_replace}, {"hide_text", w_hidetext}, {"__key", w_key}, {"__rows", w_rows}, {"__layout", w_layout}, {"__value", w_layvalue}, {0, 0} };
     luaL_newmetatable(s, MT_UIWIN);
     luaL_newlib(s, m); lua_pushvalue(s, -1); lua_setfield(s, LUA_REGISTRYINDEX, "ui_methods"); lua_setfield(s, -2, "__index");
-    lua_pushcfunction(s, w_tostring); lua_setfield(s, -2, "__tostring");
+    lua_pushcfunction(s, w_tostring); lua_setfield(s, -2, "__tostring"); lua_pushliteral(s, "window"); lua_setfield(s, -2, "__metatable");
     lua_pop(s, 1);
     static const luaL_Reg f[] = { {"window", l_ui_window}, {"open_research_tree", l_ui_open_research_tree}, {"get", l_ui_get}, {"remove", l_ui_remove},
         {"replace_text", l_ui_replace_text}, {"hide_text", l_ui_hide_text}, {0, 0} };

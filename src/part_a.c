@@ -3,9 +3,8 @@
 // Layers: Lua scripts (plugins\lua\*.lua) -> the API below -> this C core (hooks, rule tables,
 // guarded memory access, save/load) -> the game.
 //
-// * The Lua state lives on the game thread: Lua runs inside the world tick post-hook. While
-//   the game is paused (no tick), the console still runs in its own thread under the same
-//   lock; actions that change the game are refused there.
+// * The Lua state lives on the game thread: Lua runs inside the world tick post-hook. The game
+//   calls the tick in every frame, also while it is paused, but not while it loads or saves.
 // * Lua never runs per building or per tick. Scripts register RULES; the core turns them into
 //   one cached factor set per building and applies those in its hooks. A rule change or a new
 //   day invalidates the cache.
@@ -28,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.9.0"
+#define VERSION "0.9.1"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -86,7 +85,6 @@ static char g_dir[MAX_PATH], g_console[MAX_PATH];
 static CRITICAL_SECTION g_L;               // guards the Lua state, the rules and the cache
 static lua_State* L;
 static volatile LONG g_onGame;            // 1 while the world tick runs Lua
-static DWORD g_lastTick;
 // 0.5.2: rd() with a cache. H->readablePtr asks Windows every time (VirtualQuery); with ~1000 buildings and several
 // fields per building that cost ~100 ms at the change of day (stutter). Inside an "rd span" (lua.dll itself is
 // calculating on the game thread, the game does not move on) confirmed memory ranges are
@@ -556,9 +554,12 @@ static void ProdDetour(void* w, void* bv)
 {
     InterlockedIncrement64(&g_cnt[1]);
     unsigned char* b = (unsigned char*)bv; unsigned char* t = TypeOf(b);
+    // While the original runs, the shared type of the building holds changed amounts and g_L is free. Fine as long as the game
+    // calculates one factory after the other (measured: always the thread of the world tick); 0.9.1 says so if that ever changes.
+    static volatile LONG inside, said; if (InterlockedIncrement(&inside) > 1 && !InterlockedExchange(&said, 1)) LOG("two factory steps at the same time - recipes of rules may get mixed up, please report this");
     EnterCriticalSection(&g_L);
     Cache* c = t ? GetCache(b) : 0;
-    if (c && c->stop) { LeaveCriticalSection(&g_L); *(float*)(b + B_RATE) = 0; return; }
+    if (c && c->stop) { LeaveCriticalSection(&g_L); InterlockedDecrement(&inside); *(float*)(b + B_RATE) = 0; return; }
     if (c && t) RecipeRemember(t);
     Recipe rz; RecipeApply(&rz, t, t ? (unsigned char**)(t + T_PROD) : 0, t ? (unsigned char**)(t + T_CONS) : 0, c, 1);
     LeaveCriticalSection(&g_L);
@@ -583,7 +584,7 @@ static void ProdDetour(void* w, void* bv)
         double d = beforeIn[i] - a.sum;
         if (d > 0 && d < 1000) ConsumedAdd(b, inRec[i], d);
     }
-    RecipeRestore(&rz);
+    RecipeRestore(&rz); InterlockedDecrement(&inside);
     for (int i = 0; i < nRec; ++i) {
         Amt a = { outRec[i], 0, 0 }; ForSlots(b, SumFn, &a);
         double d = a.sum - before[i];
@@ -779,8 +780,8 @@ static unsigned char* LoadBuyStub(void)
     PB(0x41,0x5B, 0x41,0x5A);                             // pop r11 / pop r10
     PB(0x41,0x83,0xF8,0x03);                              // cmp r8d, 3
     PB(0x75,0x0E);                                        // jne -> ruble (+14)
-    PB(0xFF,0x25,0,0,0,0); a = (unsigned long long)(g_exe + 0x6C7FBC); memcpy(c + k, &a, 8); k += 8;   // jmp 6C7FBC (Dollar)
-    PB(0xFF,0x25,0,0,0,0); a = (unsigned long long)(g_exe + 0x6C7FC3); memcpy(c + k, &a, 8); k += 8;   // jmp 6C7FC3 (Rubel)
+    PB(0xFF,0x25,0,0,0,0); a = (unsigned long long)(g_exe + 0x6C7FBC); memcpy(c + k, &a, 8); k += 8;   // jmp 6C7FBC (dollars)
+    PB(0xFF,0x25,0,0,0,0); a = (unsigned long long)(g_exe + 0x6C7FC3); memcpy(c + k, &a, 8); k += 8;   // jmp 6C7FC3 (roubles)
     c[jeAt] = (unsigned char)(k - (jeAt + 1));        // skip:
     PB(0x41,0x5B, 0x41,0x5A);                             // pop r11 / pop r10
     PB(0x49,0xBB); a = (unsigned long long)(void*)&g_buySkipped; memcpy(c + k, &a, 8); k += 8; // mov r11, &g_buySkipped

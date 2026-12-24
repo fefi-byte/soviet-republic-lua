@@ -107,7 +107,7 @@ static void HappyStep(unsigned char* w, unsigned char* p)        // after the se
 // ---- saving (memory), same order as workers.bin
 static void HappySave(const char* dir)
 {
-    size_t l = strlen(dir); if (l >= 7 && !strcmp(dir + l - 7, "_reload")) return; char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\happiness.bin", dir);
+    size_t l = strlen(dir); if (l >= 8 && !strcmp(dir + l - 8, "\\_reload")) return; char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\happiness.bin", dir);
     unsigned char** v; int np = NeedPersons(&v); if (!g_hp.on || np <= 0) { DeleteFileA(p); return; }
     FILE* f = fopen(p, "wb"); if (!f) { LOG("could not write %s", p); return; } fwrite("WRH1", 4, 1, f); fwrite(&np, 4, 1, f);
     unsigned* q = (unsigned*)malloc(4 * (size_t)np); if (q) { for (int i = 0; i < np; ++i) q[i] = v[i] ? *HMem(v[i]) : 0; fwrite(q, 4, np, f); free(q); } fclose(f);

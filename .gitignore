@@ -1,0 +1,4 @@
+build/
+src/obj/
+src/*_lua.h
+__pycache__/

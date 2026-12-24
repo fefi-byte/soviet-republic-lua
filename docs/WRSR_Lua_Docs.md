@@ -1,0 +1,626 @@
+# WRSR Lua – Documentation
+
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.0).
+
+## Contents
+1. Setup
+2. How it works
+3. Scripts and events
+4. Rules
+5. Reading game data
+6. Actions
+7. Saving with the game
+8. Console
+9. Limits and performance
+10. More functions
+11. Examples
+12. Reference: building kinds
+13. Own windows
+
+---
+
+## 1. Setup
+
+| File / folder | Purpose |
+|---|---|
+| `tesmioloader/plugins/lua.dll` | the plugin |
+| `tesmioloader.ini` → `[plugins] lua=1` | switch it on |
+| `plugins/lua.ini` (optional) | `[lua] time_limit_ms = 200` |
+| `plugins/lua/*.lua` | your scripts; run in alphabetical order whenever a save is loaded |
+| `plugins/lua/examples/` | examples, **not** loaded automatically |
+| `plugins/lua/console/` | live console (section 8) |
+
+Messages and errors go to `tesmioloader.log`, prefix `lua`.
+
+## 2. How it works
+
+```
+Lua scripts   ->   Lua API   ->   C core (lua.dll)   ->   game
+```
+
+- **Lua decides *what* applies**: rules, numbers, decisions. Lua only runs on events (day, month, year, load, …) and in the console.
+- **C applies it**: in every production step, for every building, from a cache. Lua is never called per building or per tick.
+- On every load a fresh Lua state is created: saved data is restored → scripts run → `on_load`.
+
+## 3. Scripts and events
+
+A script runs once from top to bottom when a save is loaded. It creates rules and registers functions for events:
+
+| Function | Called |
+|---|---|
+| `on_day(fn)` | on every new game day |
+| `on_month(fn)` | on a month change (after `on_day`) |
+| `on_year(fn)` | on a year change |
+| `on_load(fn)` | after a save was loaded and all scripts ran |
+| `on_research_done(fn(research))` | when a research reaches 100 % |
+| `on_building_built(fn(building))` | when a new building appears (checked about once per second) |
+
+```lua
+on_month(function()
+  print("New month:", world.month, world.year)
+end)
+```
+
+- Every call is protected: an error goes to the log, the game keeps running.
+- Time limit: one call may take at most `time_limit_ms` (default 200 ms), then it is aborted.
+- Lua libraries: `string`, `table`, `math`, `utf8`, `coroutine`. Not available: `io`, `os`, `debug`, `require`, `dofile`, `loadfile`.
+
+### 3.1 Your own mod (0.6.0)
+
+One folder per mod, nothing gets mixed up:
+
+```
+plugins/lua/mods/my_mod/main.lua          runs after the scripts in plugins/lua
+plugins/lua/mods/my_mod/anything.lua      more files, loaded with include("anything")
+plugins/lua/mods/my_mod/research/*.lua    own researches (section 5.1)
+plugins/lua/mods/my_mod/resources/*.lua   own goods (section 5.3, 0.7.1)
+plugins/lua/mods/my_mod/media_soviet/...  own pictures and models (.png .dds .nmf .mtl), used when the game does not find the file (0.7.1)
+```
+
+- Folder name: letters, digits, `_` and `-`. A `_` at the beginning switches the mod off.
+- Every mod has its own global names and its own `data` (saved with the game). Everything from this documentation is available as usual.
+- `include("file")` runs another file of the mod once and returns what it returns. `MOD` is the folder name, `log` and `print` add it to the line.
+- What `main.lua` returns is available to later mods as `mods.my_mod` (mods run in alphabetical order).
+- Saving a file reloads all scripts after about a second. New researches appear when a save is loaded.
+
+**Settings window (key F8, `lua.ini`: `[lua] settings_key=F8`)**
+
+```lua
+S = settings{ title = "My mod",
+  { id = "events", title = "Random events", default = true },                                   -- switch
+  { id = "price",  title = "Extra price", default = 50, min = 0, max = 200, step = 10, unit = "%" },   -- number
+  { id = "level",  title = "Level", choices = { "easy", "hard" }, names = { "Easy", "Hard" }, default = "easy" },
+}
+if S.events then ... end          -- S.<id> is always the current value
+```
+
+`title`, `help`, `unit` and `names` may be `{ de = "...", en = "..." }`. `on_change = function(value) end` runs when the player changes the entry. The values belong to the save. One `settings{}` per mod.
+
+**Keys:** `on_key("F7", function() ... end)` - F1-F12, A-Z, 0-9, SPACE, TAB, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN, only while the game is in front. The game uses F1-F4 and F11; letters also react while the player types a name.
+
+Complete example: `examples/mods/example_mod`.
+
+## 4. Rules
+
+```lua
+local id = rule{ target = ..., <selection>, <change>, days = ..., source = "...", save = ... }
+remove(id)        -- end a rule
+rules()           -- list of all active rules
+factors(b)        -- what the rules currently do to building b
+```
+
+### Targets
+
+| target | Acts on | Where in the game |
+|---|---|---|
+| `productivity` | productivity (0..1, as in the window) | productivity calculation `0x18E6B0` |
+| `production` | `set = 0` stops a factory (rate 0, workers stay) | factory step `0x1EC7B0` |
+| `output` | output amounts of the recipe (t/day at 100 %) | factory step, type recipe `+0x8C8` |
+| `input` | input amounts of the recipe (t/day at 100 %) | factory step, type recipe `+0x898` |
+| `base_price` | base price before the price pass – runs through every production chain. Only raw resources have a base price (oil, raw iron, bauxite, wood, …); processed goods have 0. Plants are priced by a special rule and ignore it | price pass `0x2C4E90` |
+| `price` | market price after the price pass – this resource only | price pass |
+| `research` | research progress gained (per day) | progress `+0x120` of the research |
+| `machine_wear` | how fast the machines wear (factor on the loss of machine life) | building `+0xED8` |
+| `building_wear` | how fast the building wears (factor on the increase) | building `+0xEC8` |
+| `customs` | `set = 0` closes a customs house (its tick is skipped) | customs tick `0x19E190` |
+| `status_text` | replaces “no problems” in the building window with `text` | text id 2011 |
+| `inflation` | how strongly the game moves base prices (drift, random walk, trade balance): `mul = 2` doubles each move, `set = 0` freezes, `mul = -1` reverses. Only raw resources have a base price. At most ×2 / ×0.5 per economy tick | economy tick `0x319760` (about every 4–5 game days) |
+| `living_quality` | living quality of a building (residential: caps happiness at quality × 1.5 / 1.2 / 1.0 by the "worker demands" setting); `mul`/`add`/`set` on top of the game's value (base `$QUALITY_OF_LIVING` minus wear). Read with `b.living_quality`, base with `b.living_quality_base` (0.5.4) | `exe+0x1C0470` |
+
+`production`, `output` and `input` work in **factories** (building kind 6). `productivity` works in every building with workers. `customs` is experimental: it stops the customs house's own tick; whether every kind of trade stops still has to be confirmed in play.
+
+### Selection (all optional; several = all must match)
+
+| Field | Meaning |
+|---|---|
+| `resource = "fabric"` | `output`/`input`: only this resource of the recipe; `base_price`/`price`: this resource; others: buildings that produce it |
+| `type = "fabric_factory"` | building type; `"licence_factory"` also matches `"9100000610/licence_factory"` |
+| `kind = 6` | building kind (section 12) |
+| `building = "Building 279"` | buildings with this name (names are not unique!) – or a key `"type@x,z"` (from `b.key`) for exactly one building |
+| `education_below = 1` | average education of the workers present below 1 |
+| `education_min = 2` | average education at least 2 |
+| `border = "west"` / `"east"` | customs houses of that border |
+| `currency = "rub"` / `"usd"` | prices: only this currency (default both) |
+| `research = "steel_production"` | research: only this research |
+| `category = 2` | research: only this category |
+
+For `research`, the building selections (`type`, `kind`, `building`, education) refer to the building doing the research.
+
+### Change
+
+| Field | Effect |
+|---|---|
+| `mul = 0.5` | factor |
+| `add = 2` | addition (after the factor) |
+| `set = 10` | fixed value (replaces everything before) |
+| `text = "..."` | `status_text` only |
+
+Several matching rules are applied in the order they were created; factors multiply (×0.7 and ×0.8 → ×0.56).
+
+### Duration and saving
+
+| Field | Effect |
+|---|---|
+| `days = 365` | the rule ends after 365 game days |
+| `save = true` | the rule is saved with the game |
+
+Without `save`, a rule is **only saved if it has a duration**. Rules a script creates itself while loading should not be saved – otherwise they exist twice after the next load.
+
+### Mass cap (0.3.8, always on)
+
+After all `output`/`input` rules a factory may not put out more tonnes than it takes in. Electricity and heat do not count. Recipes that already put out more than they take in in the original game keep their original ratio – the rules just cannot push them further. If the rules would exceed the limit, the inputs are raised until it fits exactly. `mass_cap(false)` switches it off until the next script reload; `debug_counts().mass_capped` counts the capped factory steps.
+
+### When do changes apply?
+At the next production step. The cache is rebuilt on every rule change and on every new game day (so the workforce's education is updated daily).
+
+## 5. Reading game data
+
+### `world`
+| Field | Meaning |
+|---|---|
+| `world.year`, `world.month` (1–12), `world.day` (1–365) | date |
+| `world.date` | running day number (year × 365 + day), for comparisons |
+| `world.usd`, `world.rub` | balances |
+| `world.building_count`, `world.citizen_count` | counts |
+| `world.settings` | game settings (0.5.2): `realistic`, `research`, `traffic` (0/1) and `electricity_level`, `water_management`, `waste_management`, `maintenance`, `seasons`, `day_night`, `worker_demands_level`, `events`, `fires`, `pollution`, `vehicle_lock`, `education_level`, `crime` (0 = off, higher = level). Names from the game's script language (GameSetting). Checked: waste_management 2 in a save with waste management, 0 without |
+
+### Buildings
+```lua
+local list = buildings{ type = "fabric_factory" }   -- also: kind =, resource =, name =, border =
+local b = building("Building 279")                   -- by name (first match) or by key "type@x,z"
+```
+
+| Field | Meaning |
+|---|---|
+| `b.name`, `b.type`, `b.kind` | name, type name, building kind |
+| `b.key` | stable key (type@position), survives save/load |
+| `b.productivity` | current rate 0..1 |
+| `b.efficiency` | average of the last 10 steps (shown in the window) |
+| `b.workers`, `b.worker_limit` | workers present, slider |
+| `b.workers_needed`, `b.professionals_needed` | values of the building type |
+| `b.education` | average education of the workers present (0..3) |
+| `b.building_wear` | building wear 0..1 |
+| `b.machine_wear` | as shown in the window, 0..1; `b.machine_life` = remaining machine life |
+| `b.border` | `"west"` / `"east"` for customs houses |
+| `b.storage` | table resource → tonnes |
+| `b.storages` | list of the building's storages: `{ capacity, used, goods = { resource = t } }` (0.4.4) |
+| `b.output`, `b.input` | recipe of the type (t/day at 100 %) |
+| `b.x`, `b.z` | position |
+| `b.data` | own table for this building, saved with the game |
+
+**Names are not unique:** several buildings can be called “Building 279”, and the game renumbers them on load. Use `b.key` for anything that must stick to one building.
+
+A building object checks on every access that the building still exists (error “building no longer exists”).
+
+### Resources
+```lua
+resource("steel")  --> { name, price_usd, price_rub, list_usd, list_rub, base_usd, base_rub }   -- list_* = price list in the customs window (0.4.6)
+resources()        --> list of all resource names
+produced("fabric") --> tonnes produced since the world was loaded (factory step, all factories)
+produced()         --> { fabric = 12.5, ... }
+consumed(b)        --> { steel = 3.2, ... } tonnes of input this building used since the world was loaded (0.3.9)
+```
+
+### Statistics (0.5.2)
+```lua
+stats(30) --> { days, born, dead, escaped, immigrants_soviet, immigrants_africa,
+                vehicles_import_usd, vehicles_import_rub, vehicles_export_usd, vehicles_export_rub,
+                produced = { fabric = 175.9, ... } }   -- sums over the last N days of the game's own statistics (today included)
+```
+
+### Research
+```lua
+research("steel_production") --> { name, progress (0..1), cost, category, year, building }
+research_list()              --> list of all research
+research_set("refinery_project", 1) --> true if found; sets the progress (1 = done, 0.36+)
+```
+
+Setting a research to 1 unlocks what it unlocks (buildings, production) at the next game tick – confirmed with the refinery in a 1970 game. The game keeps an unlock once it has seen it: setting the progress back to 0 does not lock the building again in the running game.
+
+### Loans
+```lua
+loans() --> list of { interest, penalty_interest, currency, days_left, duration, amount, debt, paid }
+```
+
+### 5.1 Your own research with one command (`research_add`, 0.5.13)
+
+Put a file into `plugins/lua/research/` (any name ending in `.lua`). Several mods can bring their own files, nothing is overwritten.
+
+```lua
+research_add{
+  name        = "my_rolling_mill",          -- letters, digits, _ ; must be unique
+  title       = { de = "Neue Walztechnik", en = "New rolling technology" },   -- or just "text"
+  description = { de = "+5 % Stahl.", en = "+5 % steel." },
+  category    = "technical",                -- technical, medical, soviet, space
+  cost        = 1500,                       -- workdays
+  after       = "steel_production",         -- one name or a list; all of them must be finished
+  material    = { steel = 60, mcomponents = 20 },   -- tonnes in total, used up while researching
+  rules       = { target = "output", resource = "steel", mul = 1.05 },        -- one rule or a list
+}
+```
+
+Only `name`, `title` and `cost` are required.
+
+| Field | Meaning |
+|---|---|
+| `year` | not available before this year |
+| `place` | `"academy"`, or the beginning of a building type such as `"university_technical"`. Default: universities; with `material` the academy, because universities have no storage |
+| `unlocks` | `"workshop number/folder"` of a building (or a list) that stays locked until the research is done |
+| `icon` | name of another research whose picture is used. Your own picture: `media_soviet/research/<name>.png` in the vfs folder |
+| `active` | function: runs when the research is finished and again after every loading (for effects) |
+| `done` | function: runs once at the moment it is finished (for messages, rewards) |
+
+- The files run twice: once while the game builds the research tree (only `research_add`, `log` and basic Lua exist there, no buildings, no `on_day`), and again after loading. Put everything else into `active` / `done`, or behind `if WR_LIVE then ... end`.
+- New or changed researches appear when a save is loaded. Mistakes are written to `tesmioloader.log` (prefix `lua  research`), only the faulty entry is skipped.
+- The game gets a merged copy (`plugins/lua/research/_merged.ini`), the original `research.ini` is never changed. Do not rename a research later: saves remember the progress by name.
+- Example: `examples/research/example.lua`.
+
+### 5.2 Your own need (`need_add`, 0.7.0)
+
+A good that citizens buy, with its own level per citizen. The game treats it like clothes: it is on the citizen's shopping list, any shop that has the good on its shelf sells it, its purchase is listed under "Current demands" in the citizen window. (The line "... were unable to get ..." in the residential building only exists for food, in the original too.) fenster.dll 1.2 shows icon and level in the citizen window, in the residential building window and in the population statistics.
+
+```lua
+need_add{
+  id = "furniture",  resource = "furniture",                     -- the good must exist (resources.ini or a good of the game)
+  title = { de = "Möbel", en = "Furniture" },  icon = "editor/status_furniture.png",   -- PNG 100 x 100 in media_soviet (vfs)
+  amount = 0.020,       -- tons per purchase and adult, +25 % for each child
+  gain   = 0.5,         -- one purchase raises the level by this much (level 0..1)
+  decay  = 0.007,       -- loss per round (3.6 days)
+  want   = 0.7,         -- below this level the citizen goes shopping ...
+  chance = 0.35,        -- ... with this probability per round
+  start  = 0.6,         -- level of citizens without one (random +-0.15)
+  low    = 0.3,         -- below this level happiness drops ...
+  weight = 1,           -- share of the comfort points, only with happiness_model (section 5.4)
+  unhappy = 0.012,      -- ... by up to this much per round (times the "citizens' reactions" setting: 0.5 / 1 / 1.3)
+  effects = { happiness = { 0.05, 0.004 } },               -- { gain on a purchase, loss on a failed trip }; happiness, food, health, loyalty,
+}                                                          -- alcohol, culture, sport, religion, clothes, electronics; at most 5
+```
+
+| Function | What |
+|---|---|
+| `need_add{...}` | registers the need; call it in every load (like rules, needs are not remembered). At most 6 needs, each with its own good |
+| `need_set(id, {...})` | changes any of the fields while the game runs; `active = false` freezes the need and removes it from the windows |
+| `need_info(id[, building])` | `level`, `citizens`, and since loading `wished`, `buyers`, `missed`, `full` (list already had 7 entries), `bought` (tons); `available` = the good exists. With a building: level of the people there |
+
+- Levels are saved as `needs.bin` in the save folder. Children take over the level of their parents. Tourists, prisoners and orphans have no need of their own.
+- A shop needs a shelf for the good: `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 furniture` in the building.ini of a `$TYPE_SHOP`.
+- Create the good itself with `resource_add` (section 5.3).
+- Complete example: `examples/mods/furniture` ; the buildings are made by `tools/furniture_buildings.py`.
+
+### 5.3 Your own good (`resource_add`, 0.7.1)
+
+One file per good in `plugins/lua/resources/` or `plugins/lua/mods/<mod>/resources/`. Needs `resources.dll` (`resources=1` in tesmioloader.ini). `resources.ini` stays untouched.
+
+```lua
+-- mods/books/resources/books.lua
+resource_add{
+  name  = "books",                              -- small letters, digits, _ ; used in building.ini and in all Lua commands
+  title = { de = "Bücher", en = "Books" },
+  like  = "eletronics",                           -- copy this good of the game (transport, storage size, market) ...
+  -- transport = "covered",                       -- ... or build one from scratch: covered, open, gravel, oil, cement, cooler, livestock, concrete, general, nuclear1, nuclear2
+  kind  = "consumer",                             -- raw, goods, consumer, parts, electronics
+  price = { rub = 900, usd = 300 },               -- only for goods nobody produces; otherwise the game calculates the price from the recipe
+}
+```
+
+| Field | What |
+|---|---|
+| `icon` | good of the game whose picture is used while there is none of your own. Own picture: 48 x 48 PNG `media_soviet/resources/<name>.png` in the mod folder |
+| `customs` | `"both"` (default), `"west"`, `"east"`, or `false` = do not touch the customs houses |
+| `cargo` | `"none"`, `"open"`, `"bulk"`, `"auto"`; own models of the load, see the TesmioLoader documentation of resources.ini |
+| `fields` | any further line of a `[custom:]` section, e.g. `{ family = "none" }` |
+
+- The file runs twice: when the game starts (the good is created) and after loading (name, customs, price). Put nothing else into it. **New or changed goods need a restart of the game.**
+- Then: `$PRODUCTION books 0.01` and `$CONSUMPTION` in a building.ini, `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 books` for a shelf in a shop, `need_add{...}` to make citizens want it.
+- Older saves work with new goods, also when their order changes. A save made with the good needs it from then on: without it the game crashes while loading. lua.dll says so beforehand and names the missing goods.
+- A good that is also in `resources.ini` is taken from there.
+
+### 5.4 Happiness by supply (`happiness_model`, 0.9.0)
+
+In the original, happiness is a running total: every round something is added or taken away, no matter how high it is. A balance slightly above zero ends at the upper limit, slightly below zero at flight; there is nothing in between. With this model every citizen has a **target** made of 100 fixed points and moves towards it by `speed` each round (3.6 days).
+
+```lua
+happiness_model{
+  active = true,
+  points  = { food = 12, medicine = 10, clothes = 8, power = 8, comfort = 62 },        -- keep the sum at 100
+  weights = { meat = 1, pub = 1, culture = 1, sport = 1, electronics = 1, religion = 0 },         -- shares of the comfort points
+  speed = 0.08,         -- closes 8 % of the gap per round
+  base  = 0.7,          -- food, health, clothes: full points from this level, below that proportionally
+  full  = 0.5,          -- comforts: the same (electronics: full from level 1 = radio)
+  gate  = 0.3,          -- below this level of food, clothes or health all points fade out: people leave
+  disloyal = 5,         -- up to this many points less for adults with loyalty below 30 % and no car
+}
+```
+
+- Every active `need_add` need takes its `weight` as a share of the comfort points. The sum stays the same, a new need therefore costs the others something. `effects.happiness` and `unhappy` of `need_add` do nothing while the model is on; other effects (culture, loyalty ...) work.
+- Not counted for a citizen: electronics with education up to 1.0 (they never want any in the game); their share goes to the other comforts.
+- Living quality is a factor (in the original an upper limit): target x min(1, quality x 1.5 / 1.2 / 1.0 by the "citizens' reactions" setting).
+- Water is untouched: without it citizens lose happiness and health at home and every plant, shop and clinic works at 30 %, as in the original. Free starter buildings: `tools/starter_buildings.py`.
+- Power switched off in the game settings counts as supplied.
+- Radio and TV still raise culture, sport, loyalty and so on, but no longer happiness itself.
+- Cold, crime, courts and missing water still lower happiness directly; the target pulls it back afterwards. A lasting loss of x per round therefore costs about x / `speed` points (12.5 times x with 0.08): a small shortage lowers happiness a little, a big one empties the town. Prisoners, orphans, tourists and foreign workers follow the original rules.
+- `happiness_info()` -> `active`, `citizens`, `happiness`, `target`, `points` (average points per area), `comfort` (average 0..1 per comfort and need).
+- `active = false` returns to the original at once. Saved as `happiness.bin` in the save folder (memory of meat and pub visits).
+- Ready-made mod with sliders (F8): `examples/mods/supply`.
+
+## 6. Actions
+
+Only while the game is running (not from the console while paused):
+
+| Function | Effect |
+|---|---|
+| `notify(title, text, picture)` | message in the top bar; `picture` optional, e.g. `"notification/gov_industry.png"` |
+| `book{ usd = -100000, rub = 0, category = "vehicle_import" }` | change money; with `category` also in the finance statistics |
+| `customs_only("special_parts", "west")` | the resource is listed only in the trade storages of customs houses at this border (`"west"`/`"east"`, `"both"` = everywhere, 0.7.0, `nil` lifts it); on every customs tick the entry is added at the right border and removed at the other one. Meant for resources from TesmioLoader's `resources.dll`, which no customs house lists on its own. `customs_stats()` → entries added, removed (0.4.5) | Since 0.4.6 the resource is also removed from the price list of customs windows at the other border (that list is built from the building TYPE, which east and west share); `customs_stats()` → added, removed, filtered list rows |
+| `take(b, { steel = 0.1, chemicals = 0.05 })` | take from the building's storage – all or nothing; returns true/false |
+| `put(b, { fabric = 1 })` | put into the storage (up to its capacity); returns what did not fit |
+| `change_base_price{ resource = "plants", mul = 1.15, currency = "rub" }` | **permanent** change of the game's base price (no `resource` = all); good for inflation shocks or a currency reform |
+| `print(...)` | console: output; otherwise the log |
+| `log(text)` | the log |
+| `citizens_status_add(index, delta [, min, max])` | changes a need of every resident (person+0xD8+4·index): 0 happiness, 1 food, 2 health, 3 loyalty, 4 alcohol, 5 culture, 6 sport, 7 religion, 8 clothes, 9 electronics (level 0..3: radio, TV, computer); returns the number of citizens (0.4.0) |
+| `mass_cap(on [, limit])` | mass cap on/off; with `limit` < 1 (e.g. 0.9) output may be at most limit × input tonnes (0.4.2) |
+| `uneducated_work(on [, min_age = 16])` | citizens with education 0 from `min_age` on look for work instead of only for a school (0.3.7). Children below `min_age` keep going to school. Returns true when active; switched off again on every script reload until a script switches it on |
+| `debug_set_education(b, value [, min_age])` | tests only: sets the education of everyone in the building’s person list |
+| `debug_people(b [, scan])` | tests only: persons in the building’s list `{ edu, age, job, hasjob, … }` |
+| `debug_set_day(day)` | tests only: sets the day of the year (1–365); `debug_set_day(365)` → year change on the next day |
+
+Tests only (0.5.2): `profile_start([ms])` samples the game thread every ms (RIP + day), `profile_stop(file)` writes the samples to plugins\lua\console\file; evaluate with atlas/skripte/profil.py. `timings()` lists the slowest Lua events.
+
+Known finance categories (confirmed): `vehicle_import`, `vehicle_export`. More follow when their slots are identified (planned: licence fee under “import of resources, western countries”).
+
+## 7. Saving with the game
+
+- `data` is a table for the whole republic, `b.data` one per building.
+- Content: numbers, strings, booleans and tables of those (no functions, no building objects).
+- When the game saves (autosave too), the plugin writes `lua.save.lua` into the save folder (`media_soviet/save/<name>/`), together with every rule with `save = true` or a duration.
+- On load the file of the loaded save is read. Without it, the data starts empty.
+- A save loaded without the plugin simply ignores the file.
+
+```lua
+data.experience = data.experience or {}
+data.experience.fabric = (data.experience.fabric or 0) + 1
+```
+
+## 8. Console
+
+1. Write Lua into `plugins/lua/console/command.lua` (optional first line `--id 17`).
+2. The plugin runs it (in the game tick; while paused read-only) and deletes the file.
+3. The result is in `plugins/lua/console/answer.txt`: `print` output, return values, errors; it ends with `--end <id>`.
+
+A command starting with `=` returns the expression: `= world.year`.
+
+## 9. Limits and performance
+
+- Measured (512 buildings, 14,600 citizens): simulation 69 steps/s of 1.5 ms each; factory step 1,098/s; productivity calculation 1,940/s. Applying rules in C costs a fraction of that.
+- In events, loops over all buildings are fine (once a day). Avoid creating many tables in frequent calls.
+- The building list used for validity checks is re-sorted at most once per second.
+- `machine_wear`/`building_wear` rules: the affected buildings are collected once per day; only those are touched per tick.
+- `base_price`/`price` and `customs` share their hooks with the resources plugin – with both active, the second one to load cannot hook and logs a warning.
+- Not yet: citizens' demand (e.g. a TV wave), harvests.
+
+## 10. More functions
+
+### 10.1 Production, citizens, customs
+
+| Call | Meaning |
+|---|---|
+| `produced([good])`, `consumed(b)` | tonnes produced since loading, tonnes a building has used up |
+| `b.connected`, `b.connected_storage` | buildings joined to `b` by a finished factory connection from which `b` may take (one-way connections are respected), and the goods in them without their import storages |
+| `take_connected(b, { steel = 2 })` | takes up to that much from them, returns what was really taken |
+| `b.work_area`, `b.display` | working range of an office in metres, name as in the game's window |
+| `uneducated_work(true, 16)` | citizens with education 0 look for a job from this age on; normally they only look for a school |
+| `customs_only(good, "west")` | the good is only traded at this border; trucks skip it at the other one. `customs_stats()` counts what was changed |
+| `mass_cap(on, limit)` | tonnes out never exceed tonnes in (section 4) |
+| `building_types("pattern")` | names of all loaded building types that contain the pattern |
+| `game_text(id)` | a text of the game in the current language |
+| `stats(days, skip)` | sums from the game's statistics; `skip = 1` starts yesterday |
+| `citizens_status_avg(index)` | average and number of citizens, same index as `citizens_status_add` |
+
+### 10.2 Tags
+
+- `building_tag(b, "name", true|false)` tags a building, `building_tag(b, "name")` asks for it, `tag_count("name")` counts, `tag_prune()` drops tags of demolished buildings (call it daily). Up to 32 names.
+- A rule with `tag = "name"` acts on every tagged building: one rule per effect instead of one rule per building.
+- Tags are not saved and are cleared when scripts reload. Set them again in `on_load`.
+
+### 10.3 Single numbers of the game (`game_value`)
+
+`game_value(name [, value])` changes a number in a formula the game calculates itself. No value of a citizen is written. Without a value it returns the current one, `nil` if the place in the exe was not found; `game_value()` returns all. Everything is reset when the scripts reload, so set it in `on_load`.
+
+| Name | Neutral | Meaning |
+|---|---|---|
+| `sickness` | 1 | frequency of random illness |
+| `epidemics` | 1 | frequency of new epidemics (1/1000 per day) |
+| `hospital_healing` | 1 | healing of the seriously ill in hospital (0.25 per day up to 40 % health) |
+| `police_speed` | 1 | speed of police investigations |
+| `crime` | 1 | share of crime rolls that take place (0..1) |
+| `tourists` | 1 | tourists per arrival at the customs house |
+| `monument_loyalty` | 0 | points added to the loyalty limit of monuments |
+| `broadcast_loyalty` | 0 | points added to the loyalty limit of radio and TV |
+| `sport_health` | 1 | health gained by sport |
+| `sport_penalty` | 1 | penalties for missed sport |
+
+### 10.4 Research and labs
+
+- `research_set(name, progress)` sets the progress (1 = done).
+- `research_only("my_", "/my_lab")`: researches whose name starts with the first text are only offered in buildings of kind 27 whose type name starts with the second, and these buildings offer nothing else.
+- `research_requires("my_b", { "my_a", "steel_production" })`: only offered when all of these are finished.
+- `research_material("my_a", { fabric = 37.5 })`: total material of a research, taken continuously from connected buildings first, then from the building itself. If something is missing the research stands still. `research_material_state(name)` returns the missing good or nil.
+- Lines `$WR_UNLOCK_BUILDING <end of type name>` in `research.ini`: this research also unlocks all building types whose name ends like this.
+- Buildings of kind 27 without student places (`$CITIZEN_ABLE_SERVE 0`) do research as well: `lab_research = 3` in `lua.ini` (as fast as the universities of the game, 0 = off).
+- `show_storage("/my_lab")` shows the storages of such buildings in their window.
+
+### 10.5 Windows
+
+- The factory window shows the amounts the factory really works with, including `output` and `input` rules.
+- `window_status(b, text [, "#RRGGBB"])`: one line at the top of the factory window, `nil` removes it.
+- Windows of your own and changes to the game's windows: section 13.
+
+### 10.6 Bugs of the game that are fixed
+
+Switches in `lua.ini`, section `[lua]`; 0 leaves the game as it is.
+
+| Switch | What |
+|---|---|
+| `fix_health_research = 1` | heart attack prevention, first aid and vitamins had no or almost no effect |
+| `fix_car_loyalty = 1` | owners of cars were pulled towards 8 % loyalty instead of 80 % |
+| `fix_car_dealer = 1` | the last applicant got the car instead of the best one |
+
+### 10.7 What has been tested
+
+Version 0.9.0 was tested in the running game without other Lua mods, with a save of 14,500 citizens: all examples load, settings window, own windows and clicks, rearranged windows, own goods and needs (purchases included), own research in the tree, events, saving and loading. Not or only partly tested:
+
+- `research_only`, `research_requires`, `research_material`, `take_connected`: checked with the real code outside the game
+- the car dealer fix: no save with a dealer was at hand
+- `resource_add` with `transport` (a good from scratch) and own 3D models of the load
+
+## 11. Examples
+
+| File | Content |
+|---|---|
+| `licence.lua` | 100,000 $ per month, otherwise licence factories stop, with a status text; retried daily |
+| `education.lua` | productivity x0.6 below education 1, x1.15 from 2 |
+| `education_bonus.lua` | up to +25 % output and -25 % raw materials by the share of workers with a degree; lines in the factory window |
+| `experience.lua` | fabric with 50 % yield, +2 points per month, saved |
+| `bad_harvest.lua` | plants x2.5 for a year, through every production chain |
+| `research_labs.lua` | universities stop researching, labs need steel per research day |
+| `world_events.lua` | eight events with a chance per year: harvests, oil crisis, steel boom, closed borders, rouble crisis, currency reform. Console: `event("oil_crisis")`, `= events_active()` |
+| `electronics_leaps.lua` | four technology eras by research or year. Console: `= electronics_eras()`, `electronics_start("tv_wave")` |
+| `one_border_good.lua` | a good that only one border trades |
+| `ui_demo.lua`, `ui_building_window.lua`, `ui_replace_text.lua` | windows |
+| `research/example.lua` | own research |
+| `mods/example_mod` | structure of a mod |
+| `mods/furniture`, `mods/books` | own needs and goods |
+| `mods/supply` | happiness by supply |
+| `mods/rearrange_windows` | changing the game's windows |
+
+To try one, copy it from `examples` to `plugins/lua` (a mod to `plugins/lua/mods`) and load the save again.
+
+## 12. Reference: building kinds (`kind`)
+
+Identified so far: 2 residential · 3 shop · 4 school · 5 storage · 6 factory · 7 oil well · 10 kindergarten · 12 construction office · 17 power plant · 19 transformer · 20 customs · 22 culture · 23 pub · 24 sport · 25 hospital · 26 fire station · 27 university / party HQ · 34 gas station · 49 technical services · 73 police · 75 court · 76 prison · 77 secret police · 90–98 water/sewage.
+
+---
+
+## 13. Own windows (`ui`, needs `fenster.dll`)
+
+`fenster=1` in `tesmioloader.ini`. The windows look like those of the game (title bar, close button, movable by the title bar). Clicks on an own window do not reach the game.
+
+```lua
+local w = ui.window{ id="info", title="My factory", x=100, y=150, w=420, h=240,
+                     closable=true, on_close=function() end }
+w:text  { id="t", text="Hello", size=20, color="#202020" }     -- without y: next line
+w:button{ id="b", text="More", w=140, h=36, on_click=function() w:set("t", {text="clicked"}) end }
+w:check { id="c", text="On/off", value=false, on_change=function(on) end }
+w:bar   { id="p", value=0.3, text="30 %", w=300, color="#B03A2E" }
+w:image { tex="editor/window_eye.png", w=48, h=48 }
+```
+
+| Call | Effect |
+|---|---|
+| `w:set(id, {text=, value=, color=, visible=, x=, y=, w=, h=, size=, tex=})` | change an element |
+| `w:get(id)` | read `value`, `text` and so on |
+| `w:title(s)`, `w:show()`, `w:hide()`, `w:visible()` | the window |
+| `w:move(x, y [, w, h])`, `w:rect()` | position and size |
+| `w:close()` | remove the window |
+| `ui.get(id)`, `ui.remove(id)` | a window by its id |
+
+- Coordinates: windows in screen pixels, elements relative to the content (below the title bar).
+- Colours: `0xAARRGGBB` or `"#RRGGBB"`. Font sizes: the nearest font of the game (13.6 / 17.6 / 19.2 / 20 / 24 / 32).
+- Callbacks (`on_click`, `on_change`, `on_close`) run in the game tick; while paused in the console thread (then read-only).
+- **Reload:** when a file in `plugins/lua` is saved, the plugin rebuilds the Lua state after about 1 s, as on loading: `data`, `building_data` and saved rules stay, windows are created anew. No restart of the game needed.
+
+### 13.1 Rows in building windows (`on_building_window`)
+
+```lua
+on_building_window(function(b, win)        -- b = building, win = appendix at the bottom of its window
+    win:text  { text = "Licence fee: 99 million $ per month", size = 18, color = "#990000" }
+    win:bar   { value = b.efficiency or 0, text = "Efficiency", w = 360 }
+    win:button{ text = "Cancel the licence", w = 180, on_click = function() ... end }
+    win:replace("Maximum production per workday", "Max. per day")    -- only in this window
+    win:hide_text("Notify me when production will stop")             -- empty text (the check box stays)
+end)
+```
+
+- Called as soon as a building window shows a (different) building. The elements appear below the content of the game; the window grows accordingly (including scrolling), clicks work while scrolled too.
+- `x` is relative to the text column of the window, without `y` it goes on line by line. `win:set/get` as for own windows.
+- All scripts share the same `win`; their rows stand below each other.
+
+### 13.2 Replace texts of the game
+
+| Call | Effect |
+|---|---|
+| `ui.replace_text(key, "new")` | everywhere the game fetches this text |
+| `ui.replace_text(key, nil)` | undo |
+| `ui.hide_text(key)` | empty text |
+| `win:replace(key, "new")`, `win:hide_text(key)` | only in the window of this building |
+
+`key` is the English text exactly as the game shows it (without the colon), or the text id as a number. Numbers and units that the game formats itself cannot be changed this way.
+
+### 13.3 Read and rearrange the game's own windows (0.8.0, fenster.dll 1.4)
+
+```lua
+on_window("population", function(win)
+  for i, z in ipairs(win:rows()) do print(i, z.y, z.icon, z.text) end                      -- read
+  win:insert{ after = "Car owners", height = 30, text = "My line", icon = "editor/status_furniture.png" }
+  win:remove{ from = "Education", to = "Electronics" }
+end)
+on_building_window(function(b, win) win:insert{ before = "Building maintenance", height = 30, text = "Hello" } end)
+```
+
+**Windows:** `on_window(name, fn(win))` for the panels of the left bar: `population`, `storage` (Resource status), `trade`, `list` (vehicles and buildings), `lines`, `infrastructure`. `on_building_window(fn(b, win))` for building windows; the same `win` also takes `win:text{}`, `win:button{}` ... at the bottom as before.
+The function runs once each time the window opens. fenster.dll keeps the result and applies it in every frame, so the numbers of the game stay live. `window_refresh(name)` runs the functions again while the window is open.
+
+**A row** is everything the game draws at the same height. Anchors are its text or its picture, never a pixel position:
+
+| Anchor | Example |
+|---|---|
+| beginning of a text in the row | `after = "Car owners"` |
+| text number, works in every language | `after = 2397` |
+| text per language | `after = { de = "Autobesitzer", en = "Car owners" }` |
+| picture of the row | `after_icon = "editor/status_clothes.png"` |
+| row object from `win:rows()` | `after = z` |
+
+If an anchor fits several rows, the first one is used; `nth = 2` takes the second. Unknown anchors do nothing.
+
+| Function | What |
+|---|---|
+| `win:rows{ from=, to= }` (or `from_icon`, `to_icon`; empty = all) | list of rows `{ y, x, icon, text, texts, width }`; `y` counts from the first row of the list, `width` is the length of the bar if there is one. `list.height` = height of the block |
+| `z:place{ x=, y=, width= }` | puts a row somewhere else: `x` shifts it to the right, `y` counts from the first row of its list, `width` makes its bar shorter or longer |
+| `win:insert{ after= or before=, height=, text=, icon=, color=, size=, x= }` | own line, everything below moves down. With `value =` (0..1) a bar instead of the text, `title` for the hint at the mouse. Returns an object with `:set{...}` and `:remove()` |
+| `win:remove{ from=, to= }` | rows disappear, everything below moves up |
+| `win:bar{ icon=, title=, value= }` | own bar; put it into a list of rows and `place` it (only `on_window`) |
+
+`text` and `value` may be functions, they are asked once per second. Units are those of the game window (screen pixels divided by the interface scale). At most 64 changes per window.
+
+Two columns out of nine bars plus one of your own - this is how the population statistics show `need_add` needs:
+
+```lua
+on_window("population", function(win)
+  local w = win:rows{ from_icon = "editor/status_happiness.png", to_icon = "editor/status_clothes.png" }
+  w[#w + 1] = win:bar{ icon = "editor/status_furniture.png", title = "Furniture", value = function() return need_info("furniture").level end }
+  local lines = math.ceil(#w / 2); local h = w.height / lines
+  for i, z in ipairs(w) do z:place{ x = (i - 1) // lines * 300, y = ((i - 1) % lines + 0.5) * h - 18, width = 205 } end
+end)
+```
+
+Clicks and hints follow the moved parts. Limits: a row is only as wide as its window; long tables (vehicle list) can be read, but their rows change with every page. Example: `examples/mods/rearrange_windows`.

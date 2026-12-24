@@ -1227,6 +1227,7 @@ static int ResearchMerge(char* out, size_t nout)
                 if (a && b && g_nResPic < 256 && strlen(a) < 48 && strlen(b) < 48) { strcpy(g_resPic[g_nResPic].name, a); strcpy(g_resPic[g_nResPic++].picture_, b); } lua_pop(s, 1); }
             size_t l = 0; const char* fresh_v = lua_isstring(s, 1) ? lua_tolstring(s, 1, &l) : 0;
             if (fresh_v) {
+                snprintf(out, nout, "%s\\research", g_dir); CreateDirectoryA(out, NULL);                 // missing in a fresh installation
                 snprintf(out, nout, "%s\\research\\_merged.ini", g_dir); DWORD w = 0;
                 HANDLE f = CreateFileA(out, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
                 if (f != INVALID_HANDLE_VALUE) { ok = WriteFile(f, fresh_v, (DWORD)l, &w, NULL) && w == l; CloseHandle(f); }

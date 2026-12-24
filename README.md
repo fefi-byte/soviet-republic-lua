@@ -44,6 +44,8 @@ Needs [Zig](https://ziglang.org) as C compiler (`pip install ziglang`) and Pytho
 
 ## Install
 
+Ready-made files: [releases](https://github.com/fefi-byte/soviet-republic-lua/releases). Unpack the archive, then see `INSTALL.txt`. If you built it yourself:
+
 1. Copy `lua.dll` and `fenster.dll` to `tesmioloader/plugins/`, and set `lua=1` and `fenster=1` under `[plugins]` in `tesmioloader.ini`. Own goods also need `resources=1`.
 2. Put scripts into `plugins/lua/`, mods into `plugins/lua/mods/<name>/main.lua`.
 3. Messages and errors are in `tesmioloader.log`, prefix `lua`.

@@ -367,12 +367,13 @@ happiness_model{
 ### 5.5 Buildings with their own water (`water_source`, 0.9.2)
 
 ```lua
-water_source{ type = "/free_waterworks", per_day = 65, quality = 0.99 }     -- type: end of the building type; per_day: m³ per building
+water_source{ type = "/free_waterworks", per_day = 65, quality = 0.99, uses = { chemicals = 0.0026 } }
+-- type: end of the building type; per_day: m³ per building; uses: tonnes per m³ of water
 ```
 
-Every finished building of this type gets clean water into its own water storage, spread evenly over the day, until the storage is full. Meant for a building with `$TYPE_WATER_ENDSTATION`: for the game that is a water substation. It passes the water on to all buildings within 250 m and shows them when you place it – pump, treatment and distribution in one building. No pipes, power or workers needed; a pipe from the normal network can be connected later. Calling it again with the same `type` changes the values.
+Every finished building of this type gets clean water into its own water storage, spread evenly over the day, until the storage is full. Resources in `uses` are taken from the storage of the building; if one is missing, there is no water. Meant for a building with `$TYPE_WATER_ENDSTATION`: for the game that is a water substation. It passes the water on to all buildings within 250 m and shows them when you place it – pump, treatment and distribution in one building. No pipes, power or workers needed; the chemicals come by truck. A pipe from the normal network can be connected later. Calling it again with the same `type` changes the values.
 
-Ready-made: building `free_waterworks` (`tools/starter_buildings.py`) with the mod `examples/mods/waterworks` (50 to 80 m³ per day, set in the game with F8).
+Ready-made: building `free_waterworks` (`tools/starter_buildings.py`) with the mod `examples/mods/waterworks` (50 to 80 m³ per day and 25 % more chemicals per m³ than the small treatment plant of the game, both set with F8).
 
 ## 6. Actions
 

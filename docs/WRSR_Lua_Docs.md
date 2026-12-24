@@ -356,7 +356,7 @@ happiness_model{
 - Every active `need_add` need takes its `weight` as a share of the comfort points. The sum stays the same, a new need therefore costs the others something. `effects.happiness` and `unhappy` of `need_add` do nothing while the model is on; other effects (culture, loyalty ...) work.
 - Not counted for a citizen: electronics with education up to 1.0 (they never want any in the game); their share goes to the other comforts.
 - Living quality is a factor (in the original an upper limit): target x min(1, quality x 1.5 / 1.2 / 1.0 by the "citizens' reactions" setting).
-- Water is untouched: without it citizens lose happiness and health at home and every plant, shop and clinic works at 30 %, as in the original. Free starter buildings: `tools/starter_buildings.py`.
+- Water is untouched: without it citizens lose happiness and health at home and every plant, shop and clinic works at 30 %, as in the original. Free starter buildings: `tools/starter_buildings.py` (a well with a raised tank, so no pump is needed on level ground, and a small treatment plant for 50 to 80 m³ per day).
 - Power switched off in the game settings counts as supplied.
 - Radio and TV still raise culture, sport, loyalty and so on, but no longer happiness itself.
 - Cold, crime, courts and missing water still lower happiness directly; the target pulls it back afterwards. A lasting loss of x per round therefore costs about x / `speed` points (12.5 times x with 0.08): a small shortage lowers happiness a little, a big one empties the town. Prisoners, orphans, tourists and foreign workers follow the original rules.

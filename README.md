@@ -70,14 +70,14 @@ Ready-made files: [releases](https://github.com/fefi-byte/soviet-republic-lua/re
 | `mods/supply` | happiness by supply (`happiness_model`) |
 | `mods/rearrange_windows` | rearranging a window of the game |
 
-The furniture factory and shop for `mods/furniture` and the free starter buildings for water are workshop items. They are made from models of the game and are therefore not in this repo; build them from your own installation:
+The free starter buildings (water well and water treatment) have their own models, made by `tools/starter_models.py`; `tools/starter_buildings.py` builds the workshop item without the game (needs `pip install numpy`). The furniture factory and shop for `mods/furniture` and the optional free pump and sewage treatment are made from models of the game and are therefore not in this repo; build them from your own installation:
 
 ```
 python3 tools/furniture_buildings.py "<game folder>" "<game folder>/media_soviet/workshop_wip"
 python3 tools/starter_buildings.py   "<game folder>" "<game folder>/media_soviet/workshop_wip"
 ```
 
-(needs `pip install pillow`)
+(needs `pip install pillow numpy`)
 
 ## Difference to the lua.dll of W&R++
 

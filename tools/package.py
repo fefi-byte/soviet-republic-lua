@@ -25,6 +25,9 @@ with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
     for d, _, fs in os.walk(os.path.join(ROOT, "tools")):
         for f in sorted(fs):
             if f != "package.py" and "__pycache__" not in d: z.write(os.path.join(d, f), "tools/" + os.path.relpath(os.path.join(d, f), os.path.join(ROOT, "tools")).replace(os.sep, "/"))
+    wip = os.path.join(BUILD, "workshop_wip")                                      # own buildings (tools/starter_buildings.py), if they have been built
+    for d, _, fs in os.walk(wip):
+        for f in sorted(fs): z.write(os.path.join(d, f), "media_soviet/workshop_wip/" + os.path.relpath(os.path.join(d, f), wip).replace(os.sep, "/"))
     z.write(os.path.join(ROOT, "docs", "WRSR_Lua_Docs.md"), "WRSR_Lua_Docs.md"); z.write(os.path.join(ROOT, "LICENSE"), "LICENSE")
     z.writestr("INSTALL.txt", install.replace("\n", "\r\n")); z.writestr("LICENSE-Lua.txt", notice)
 print(target)

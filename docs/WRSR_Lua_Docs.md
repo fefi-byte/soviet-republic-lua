@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.1).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.2).
 
 ## Contents
 1. Setup
@@ -356,13 +356,23 @@ happiness_model{
 - Every active `need_add` need takes its `weight` as a share of the comfort points. The sum stays the same, a new need therefore costs the others something. `effects.happiness` and `unhappy` of `need_add` do nothing while the model is on; other effects (culture, loyalty ...) work.
 - Not counted for a citizen: electronics with education up to 1.0 (they never want any in the game); their share goes to the other comforts.
 - Living quality is a factor (in the original an upper limit): target x min(1, quality x 1.5 / 1.2 / 1.0 by the "citizens' reactions" setting).
-- Water is untouched: without it citizens lose happiness and health at home and every plant, shop and clinic works at 30 %, as in the original. Free starter buildings: `tools/starter_buildings.py` (a well with a raised tank, so no pump is needed on level ground, and a small treatment plant for 50 to 80 m³ per day).
+- Water is untouched: without it citizens lose happiness and health at home and every plant, shop and clinic works at 30 %, as in the original. Free waterworks for the first town: section 5.5.
 - Power switched off in the game settings counts as supplied.
 - Radio and TV still raise culture, sport, loyalty and so on, but no longer happiness itself.
 - Cold, crime, courts and missing water still lower happiness directly; the target pulls it back afterwards. A lasting loss of x per round therefore costs about x / `speed` points (12.5 times x with 0.08): a small shortage lowers happiness a little, a big one empties the town. Prisoners, orphans, tourists and foreign workers follow the original rules.
 - `happiness_info()` -> `active`, `citizens`, `happiness`, `target`, `points` (average points per area), `comfort` (average 0..1 per comfort and need).
 - `active = false` returns to the original at once. Saved as `happiness.bin` in the save folder (memory of meat and pub visits).
 - Ready-made mod with sliders (F8): `examples/mods/supply`.
+
+### 5.5 Buildings with their own water (`water_source`, 0.9.2)
+
+```lua
+water_source{ type = "/free_waterworks", per_day = 65, quality = 0.99 }     -- type: end of the building type; per_day: m³ per building
+```
+
+Every finished building of this type gets clean water into its own water storage, spread evenly over the day, until the storage is full. Meant for a building with `$TYPE_WATER_ENDSTATION`: for the game that is a water substation. It passes the water on to all buildings within 250 m and shows them when you place it – pump, treatment and distribution in one building. No pipes, power or workers needed; a pipe from the normal network can be connected later. Calling it again with the same `type` changes the values.
+
+Ready-made: building `free_waterworks` (`tools/starter_buildings.py`) with the mod `examples/mods/waterworks` (50 to 80 m³ per day, set in the game with F8).
 
 ## 6. Actions
 

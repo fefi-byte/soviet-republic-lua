@@ -43,11 +43,13 @@ static void WaterTick(unsigned char* w)
         unsigned char** sv = (unsigned char**)(b + B_STORAGES); if (!rd(sv, 16) || !sv[0] || sv[1] <= sv[0] || sv[1] - sv[0] > ST_STRIDE * 64 || !rd(sv[0], sv[1] - sv[0])) continue;
         for (unsigned char* st = sv[0]; st < sv[1]; st += ST_STRIDE) {                // raw water
             unsigned char** v = (unsigned char**)st; if (*(int*)(st + ST_KIND) != 15 || v[1] - v[0] != 32 || !rd(v[0], 32) || *(unsigned char**)v[0] != clean || *(unsigned char**)(v[0] + 16) != dirty) continue;
-            float *c = (float*)(v[0] + 8), *d = (float*)(v[0] + 24), room = *(float*)(st + ST_CAP) - *c - *d, q = g_wd[g_wb[j].k].quality; if (room > 0) { *c += room * q; *d += room * (1 - q); } break; }
+            float *c = (float*)(v[0] + 8), *d = (float*)(v[0] + 24), cap = *(float*)(st + ST_CAP), q = g_wd[g_wb[j].k].quality; *c = cap * q; *d = cap * (1 - q); break; }
+        float moved = 0;
         for (int i = 0; i < g_wb[j].n; ++i) {                                         // everyone in turn first, so that the water is shared when it is short
             unsigned char* q = g_wc[g_wb[j].first + (i + turn) % g_wb[j].n], *t; if (!IsBuilding(q) || !(t = TypeOf(q))) continue;
             q[B_SUPPLY] = 2; if (*(float*)(q + B_PRESS) < 1) *(float*)(q + B_PRESS) = 1;
-            float a = (float)dt * 0.4f; g_wMove(a, b + B_STORAGES, q + B_STORAGES, a, 0, t[T_FILL] ? 1.0f : 0.1f); }
+            float a = (float)dt * 0.4f; moved += g_wMove(a, b + B_STORAGES, q + B_STORAGES, a, 0, t[T_FILL] ? 1.0f : 0.1f); }
+        *(float*)(b + 0x1308) += moved; *(float*)(b + 0x130C) += moved * 60;       // flow shown in the window ("Processing water"), counted as for a substation
     }
 }
 // ---- "show connections": +0x18 building, +0x20 building type, +0x30 position, +0x88 list of { building, position, distance, finished, vector }

@@ -1972,6 +1972,13 @@ static void Expire(void)
     if (hit) Invalidate();
 }
 static unsigned char* g_site[1024]; static int g_nSite; static int g_siteScanPending;   // construction sites waiting to finish
+// 0.9.2: buildings that are finished at once (no $COST_) stay without power, heat and water until the save is loaded again: only the end of a construction
+// (exe+0x1BA240) and loading enter a building into the lists of the substations around it. This does it for them; the functions skip what is in a list already.
+static void LinkFinished(unsigned char* b)
+{
+    if (!rd(b + 0x5D0, 0x38) || *(void**)(b + 0x5D0) || *(float*)(b + 0x604) < 1) return;
+    void* w = World(); typedef void (*F)(void*, void*, char); ((F)(g_exe + 0x1F7480))(w, b, 1); ((F)(g_exe + 0x4AE7F0))(w, b, 1); ((F)(g_exe + 0x1A8380))(w, b, 1);      // power, heat, water and sewage
+}
 // Runs in every frame while a world is loaded, also while the game is paused (then without time passing), never while it loads or saves.
 static void TickDetour(void* world)
 {
@@ -2019,7 +2026,9 @@ static void TickDetour(void* world)
             for (int i = 0; i < g_nNew; ++i) { unsigned char* nb = g_newB[i]; unsigned char* t = TypeOf(nb);
                 if (!IsBuilding(nb) || !t || !TName(t)[0] || !rd(nb + B_CONSTPHASE, 4)) continue;
                 if (UnderConstruction(nb)) { if (g_nSite < 1024) g_site[g_nSite++] = nb; Fire("construction_started", PushBuildingArg, nb); }
-                else Fire("building_built", PushBuildingArg, nb); }
+                else {
+                    LinkFinished(nb);
+                    Fire("building_built", PushBuildingArg, nb); } }
             g_nNew = 0; }
         for (int i = 0; i < g_nSite; ) { unsigned char* sb = g_site[i];
             if (!IsBuilding(sb) || !rd(sb + B_CONSTPHASE, 4)) { g_site[i] = g_site[--g_nSite]; continue; }

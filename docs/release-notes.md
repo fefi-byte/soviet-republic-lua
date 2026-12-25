@@ -11,6 +11,9 @@ New: a small waterworks for the first town - pump, treatment and distribution in
 - own model, nothing taken from the game
 - for scripts: `water_supply{ type = ... }`
 
+**Fixed**
+- buildings that are finished at once (without `$COST_`) had no power, heat and water until the save was loaded again; this is a bug of the game and affects such buildings of other mods too
+
 **Known limits**
 - only game version 1.2.0.9; on any other version the plugin stays off
 - service vehicles (`service_*`) belong to the mod W&R++ and are not included

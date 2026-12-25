@@ -378,6 +378,8 @@ For buildings with `$TYPE_WATER_TREATMENT`. For the game they stay normal treatm
 
 Pipes still work: the plant can give water to normal substations. `water_supply_info()` → list of `{ building, supplied = number of buildings, raw, clean, dirty }` (m³ in the storages).
 
+Tested in the running game (0.9.2): placing with distances, workers, power, chemicals, supply of 21 buildings, saving and loading. Not tested: delivery of chemicals by truck.
+
 Ready-made: building `free_waterworks` (`tools/starter_buildings.py`; free, 5 workers, about 65 m³ per day, 25 % more chemicals per m³ than the small plant of the game) with the mod `examples/mods/waterworks`.
 
 ## 6. Actions

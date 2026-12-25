@@ -3,12 +3,13 @@ New: a small waterworks for the first town - pump, treatment and distribution in
 **Install:** unpack, copy the folder `tesmioloader` over the one of the TesmioLoader, set `lua=1` and `fenster=1` under `[plugins]` in `tesmioloader.ini`. Details are in `INSTALL.txt`. Your own scripts and settings stay.
 
 **Small waterworks**
-- free, finished at once, at most 3; no power, workers or pipes needed
-- uses chemicals (by truck), about 0.17 t per day: 25 % more per m³ than the small treatment plant of the game
-- 50 to 80 m³ of clean water per day (F8), supplies all buildings within 250 m; the game shows them when placing, as for a water substation
+- a real treatment plant for the game: usual window, 5 workers, power, chemicals (25 % more per m³ than the small plant of the game, by truck)
+- about 65 m³ of clean water per day from a well of its own
+- supplies all buildings within 250 m without pipes, pump or substation; "show connections" shows them with their distance
+- free, finished at once, at most 3
 - the building is in the folder `media_soviet`: copy it over `media_soviet` of the game, and `examples/mods/waterworks` to `plugins/lua/mods`
 - own model, nothing taken from the game
-- for scripts: `water_source{ type = ..., per_day = ... }`
+- for scripts: `water_supply{ type = ... }`
 
 **Known limits**
 - only game version 1.2.0.9; on any other version the plugin stays off

@@ -1791,7 +1791,7 @@ static const luaL_Reg kFuncs[] = {
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
-    {"building_types", l_building_types}, {"water_source", l_water_source}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
+    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
     {"on_day", l_on_day}, {"on_month", l_on_month}, {"on_year", l_on_year}, {"on_load", l_on_load},
     {"on_research_done", l_on_research_done}, {"on_building_built", l_on_building_built}, {"on_construction_started", l_on_construction_started}, {"on_building_window", l_on_building_window},
     {0, 0}
@@ -2176,6 +2176,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
     MedInstall();   // 0.5.5
     GvInstall();    // 0.5.6
     NeedInstall();  // 0.7.0
+    WaterInstall(); // 0.9.2
     CarInstall();   // 0.5.7
     LabInstall();   // 0.5.9
     AvailInstall();   // 0.5.11

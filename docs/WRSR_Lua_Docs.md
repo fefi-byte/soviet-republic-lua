@@ -364,16 +364,21 @@ happiness_model{
 - `active = false` returns to the original at once. Saved as `happiness.bin` in the save folder (memory of meat and pub visits).
 - Ready-made mod with sliders (F8): `examples/mods/supply`.
 
-### 5.5 Buildings with their own water (`water_source`, 0.9.2)
+### 5.5 Waterworks that supply the buildings around them (`water_supply`, 0.9.2)
 
 ```lua
-water_source{ type = "/free_waterworks", per_day = 65, quality = 0.99, uses = { chemicals = 0.0026 } }
--- type: end of the building type; per_day: m³ per building; uses: tonnes per m³ of water
+water_supply{ type = "/free_waterworks", raw_quality = 0.9 }     -- type: end of the building type; returns false if not available
 ```
 
-Every finished building of this type gets clean water into its own water storage, spread evenly over the day, until the storage is full. Resources in `uses` are taken from the storage of the building; if one is missing, there is no water. Meant for a building with `$TYPE_WATER_ENDSTATION`: for the game that is a water substation. It passes the water on to all buildings within 250 m and shows them when you place it – pump, treatment and distribution in one building. No pipes, power or workers needed; the chemicals come by truck. A pipe from the normal network can be connected later. Calling it again with the same `type` changes the values.
+For buildings with `$TYPE_WATER_TREATMENT`. For the game they stay normal treatment plants – window, workers, power, chemicals, productivity. In addition:
 
-Ready-made: building `free_waterworks` (`tools/starter_buildings.py`) with the mod `examples/mods/waterworks` (50 to 80 m³ per day and 25 % more chemicals per m³ than the small treatment plant of the game, both set with F8).
+- the storage for raw water is always full (a well of its own; `raw_quality` = share of clean water in it)
+- clean water goes to all buildings within 250 m, as from a water substation; no pipes, pump or substation needed
+- the water button “show connections” in the building window shows the supplied buildings with their distance, and the waterworks appears at the buildings it reaches
+
+Pipes still work: the plant can give water to normal substations. `water_supply_info()` → list of `{ building, supplied = number of buildings, raw, clean, dirty }` (m³ in the storages).
+
+Ready-made: building `free_waterworks` (`tools/starter_buildings.py`; free, 5 workers, about 65 m³ per day, 25 % more chemicals per m³ than the small plant of the game) with the mod `examples/mods/waterworks`.
 
 ## 6. Actions
 

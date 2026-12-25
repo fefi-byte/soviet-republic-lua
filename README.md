@@ -68,7 +68,7 @@ Ready-made files: [releases](https://github.com/fefi-byte/soviet-republic-lua/re
 | `mods/furniture` | a complete own need: good, pictures, shop, settings |
 | `mods/books` | the shortest own need |
 | `mods/supply` | happiness by supply (`happiness_model`) |
-| `mods/waterworks` | a building with its own water (`water_source`) |
+| `mods/waterworks` | a treatment plant that supplies the buildings around it (`water_supply`) |
 | `mods/rearrange_windows` | rearranging a window of the game |
 
 The free small waterworks (pump, treatment and distribution in one building, for `mods/waterworks`) has its own model, made by `tools/starter_models.py`; `tools/starter_buildings.py` builds the workshop item without the game (needs `pip install numpy`). The furniture factory and shop for `mods/furniture` are made from models of the game and are therefore not in this repo; build them from your own installation:

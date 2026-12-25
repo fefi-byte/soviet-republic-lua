@@ -1010,7 +1010,7 @@ static int l_factors(lua_State* s)   // what the rules do to this building right
 }
 
 // ---------------------------------------------------------------- Lua: events
-static const char* kEvents[] = { "day", "month", "year", "load", "research_done", "building_built", "construction_started", "building_window" };
+static const char* kEvents[] = { "day", "month", "year", "load", "research_done", "building_built", "construction_started", "building_window", "game_event" };
 static int AddEvent(lua_State* s, const char* name)
 {
     luaL_checktype(s, 1, LUA_TFUNCTION);
@@ -1364,18 +1364,25 @@ static void MedInstall(void)
 }
 // ---------------------------------------------------------------- 0.5.6: game_value(name [, value]) - single quantities the game calculates with
 // Does not touch values of citizens: only factors/additions in formulas the game calculates itself. NewState sets everything back to neutral.
-enum { GV_SICK, GV_EPID, GV_HEAL, GV_POLICE, GV_CRIME, GV_TOUR, GV_MONU, GV_RADIO, GV_SPORTH, GV_SPORTP, GV_N };
+enum { GV_SICK, GV_EPID, GV_HEAL, GV_POLICE, GV_CRIME, GV_TOUR, GV_MONU, GV_RADIO, GV_SPORTH, GV_SPORTP, GV_PRICE, GV_QUAKE,
+    GV_CWEAR, GV_EWEAR, GV_UFOOD, GV_UMEAT, GV_UCLOTH, GV_UELEC, GV_UALCO, GV_HOMEEL, GV_HOMEWA, GV_BUILDEL, GV_HEATING, GV_VWEAR, GV_FUEL, GV_N };
 static struct { const char* name; float def, lo, hi, val; int ok; } g_gv[GV_N] = {
     {"sickness", 1, 0.05f, 20, 1, 0},          // frequency of random illnesses (exe+0x87D33A)
-    {"epidemics", 1, 0.01f, 20, 1, 0},         // frequency of new epidemics (exe+0x4A9E0D, 1/1000 per day)
+    {"epidemics", 1, 0, 20, 1, 0},             // frequency of new epidemics (exe+0x4A9E0D, 1/1000 per day), 0 = none (events.c)
     {"hospital_healing", 1, 0, 20, 1, 0},      // healing of the seriously ill in hospital (exe+0x197970, 0.25 per day)
-    {"police_speed", 1, 0.05f, 20, 1, 0},      // Ermittlungstempo (exe+0x27106F)
+    {"police_speed", 1, 0.05f, 20, 1, 0},      // speed of investigations (exe+0x27106F)
     {"crime", 1, 0, 1, 1, 0},                  // share of attempts that are rolled at all (exe+0x870FB0)
     {"tourists", 1, 0, 10, 1, 0},              // tourists per arrival at customs (exe+0x19DDB0)
     {"monument_loyalty", 0, -50, 50, 0, 0},    // points on the loyalty limit of monuments (exe+0x14DDC6)
     {"broadcast_loyalty", 0, -50, 50, 0, 0},   // points on the limit of radio/TV (exe+0x4E887B)
-    {"sport_health", 1, 0, 10, 1, 0},          // Gesundheitsgewinn durch Sport (Tagesplan exe+0x878270)
+    {"sport_health", 1, 0, 10, 1, 0},          // health gained by sport (daily plan exe+0x878270)
     {"sport_penalty", 1, 0, 10, 1, 0},         // penalties for missed sport
+    {"price_events", 1, 0, 20, 1, 0},          // frequency of price jumps (exe+0x4A9E35, 1/200 per day), 0 = none
+    {"earthquakes", 1, 0, 20, 1, 0},           // frequency of earthquakes (exe+0x4A9E55, 1/1200 per day), 0 = none
+    {"clothes_wear", 1, 0, 20, 1, 0}, {"electronics_wear", 1, 0, 20, 1, 0},                              // from here on: values.c
+    {"food_use", 1, 0.01f, 20, 1, 0}, {"meat_use", 1, 0.01f, 20, 1, 0}, {"clothes_use", 1, 0.01f, 20, 1, 0}, {"electronics_use", 1, 0.01f, 20, 1, 0}, {"alcohol_use", 1, 0.01f, 20, 1, 0},
+    {"home_electricity", 1, 0.01f, 20, 1, 0}, {"home_water", 1, 0.01f, 20, 1, 0}, {"building_electricity", 1, 0.01f, 20, 1, 0}, {"heating", 1, 0.05f, 20, 1, 0},
+    {"vehicle_wear", 1, 0, 20, 1, 0}, {"fuel_use", 1, 0, 20, 1, 0},
 };
 static float* g_near;      // near variables: 0 illness factor of n, 1 healing per day, 2 units per day / speed, 3 monument +, 4 broadcast +
 typedef unsigned long long (*t_Crime)(void* w, unsigned char* p, float x);
@@ -1396,10 +1403,12 @@ static int TourDetour(void* w, unsigned char* b, float* a, float* c)
 }
 #include "needs.c"
 #include "water.c"
+static int GvSig(unsigned rva, const void* s, int n); static int GvJump(unsigned rva, unsigned char* st, unsigned char* c, int k, int len); static int GvDisp(unsigned rvaDisp, float* v);
+#include "values.c"
 static void PlanDetour(void* w, unsigned char* p)
 {
     int hf = HappyFor(p); HSave hs; if (hf) HappyKeep(&hs, p);           // 0.9.0
-    g_origPlan(w, p); if (hf) HappyBack(&hs); NeedPlan((unsigned char*)w, p);
+    UseSave us; UseKeep(&us, p); g_origPlan(w, p); UseBack(&us, p); if (hf) HappyBack(&hs); NeedPlan((unsigned char*)w, p);
     float h = g_gv[GV_SPORTH].val, s = g_gv[GV_SPORTP].val;
     if ((h == 1 && s == 1) || !p || *(int*)(p + 0x71C) || *(int*)(p + 0x748)) return;
     int n = *(int*)(p + 0x110); if (n > 5) n = 5;
@@ -1413,13 +1422,15 @@ static void PlanDetour(void* w, unsigned char* p)
 }
 static void GvPush(int i)
 {
-    if (!g_gv[i].ok) return; float v = g_gv[i].val;
+    if (!g_gv[i].ok) return; float v = g_gv[i].val; if (i >= GV_CWEAR) { UsePush(i); return; }
     if (i == GV_SICK) g_near[0] = 1 / v;
     else if (i == GV_HEAL) g_near[1] = 0.25f * v;
     else if (i == GV_POLICE) g_near[2] = 60 / v;
     else if (i == GV_MONU) g_near[3] = v / 100;
     else if (i == GV_RADIO) g_near[4] = v / 100;
-    else if (i == GV_EPID) { int n = (int)(1000 / v + 0.5f); if (n < 1) n = 1; if (*(int*)(g_exe + 0x4A9E0E) != n) MedPoke(g_exe + 0x4A9E0E, &n, 4); }
+    else if ((i == GV_EPID || i == GV_PRICE || i == GV_QUAKE) && v > 0) {      // 1 : n per day; 0 is handled in EvRollDetour
+        unsigned at = i == GV_EPID ? 0x4A9E0E : i == GV_PRICE ? 0x4A9E36 : 0x4A9E56; float day = i == GV_EPID ? 1000 : i == GV_PRICE ? 200 : 1200;
+        int n = (int)(day / v + 0.5f); if (n < 1) n = 1; if (*(int*)(g_exe + at) != n) MedPoke(g_exe + at, &n, 4); }
 }
 static void GvReset(void) { for (int i = 0; i < GV_N; ++i) if (g_gv[i].val != g_gv[i].def) { g_gv[i].val = g_gv[i].def; GvPush(i); } }
 static int GvSig(unsigned rva, const void* s, int n) { return H->readablePtr(g_exe + rva, n) && !memcmp(g_exe + rva, s, n); }
@@ -1433,10 +1444,10 @@ static int GvJump(unsigned rva, unsigned char* st, unsigned char* c, int k, int 
     return MedPoke(site, j, len);
 }
 static int GvDisp(unsigned rvaDisp, float* v) { int d = (int)((unsigned char*)v - (g_exe + rvaDisp + 4)); return MedPoke(g_exe + rvaDisp, &d, 4); }
+#include "events.c"
 static void GvInstall(void)
 {
     static const unsigned char sSick[15] = { 0xFF,0x15,0xA8,0x5D,0x03,0x00, 0x99, 0xF7,0xFB, 0xF3,0x45,0x0F,0x10,0x8E,0xE0 };
-    static const unsigned char sEpid[5] = { 0xB9,0xE8,0x03,0x00,0x00 };
     static const unsigned char sHeal[8] = { 0xF3,0x0F,0x10,0x3D,0x14,0x99,0x7B,0x00 };
     static const unsigned char sPol[8] = { 0xF3,0x0F,0x59,0x35,0xED,0x0F,0x6E,0x00 };
     static const unsigned char sMonu[7] = { 0x49,0x8B,0x87,0xC0,0x1B,0x01,0x00 };
@@ -1454,22 +1465,22 @@ static void GvInstall(void)
             memcpy(c, b, 25); REL(11, &g_near[0]); REL(21, g_exe + 0x8B30E8); g_gv[GV_SICK].ok = GvJump(0x87D33A, st, c, 25, 6);
         }
         if (GvSig(0x14DDC6, sMonu, 7)) {
-            unsigned char* st = m + 128; static const unsigned char b[8] = { 0xF3,0x0F,0x58,0x35,0,0,0,0 };   // addss xmm6, [Zuschlag]
+            unsigned char* st = m + 128; static const unsigned char b[8] = { 0xF3,0x0F,0x58,0x35,0,0,0,0 };   // addss xmm6, [addition]
             memcpy(c, b, 8); REL(4, &g_near[3]); memcpy(c + 8, sMonu, 7); g_gv[GV_MONU].ok = GvJump(0x14DDC6, st, c, 15, 7);
         }
         if (GvSig(0x4E887B, sRadio, 12)) {
-            unsigned char* st = m + 192; static const unsigned char b[8] = { 0xF3,0x0F,0x58,0x0D,0,0,0,0 };   // addss xmm1, [Zuschlag]
+            unsigned char* st = m + 192; static const unsigned char b[8] = { 0xF3,0x0F,0x58,0x0D,0,0,0,0 };   // addss xmm1, [addition]
             memcpy(c, b, 8); REL(4, &g_near[4]); memcpy(c + 8, sRadio, 9); g_gv[GV_RADIO].ok = GvJump(0x4E887B, st, c, 17, 9);
         }
         #undef REL
         if (GvSig(0x197970, sHeal, 8)) g_gv[GV_HEAL].ok = GvDisp(0x197974, &g_near[1]);
         if (GvSig(0x27106F, sPol, 8)) g_gv[GV_POLICE].ok = GvDisp(0x271073, &g_near[2]);
     }
-    g_gv[GV_EPID].ok = GvSig(0x4A9E0D, sEpid, 5);
+    EvInstall();
     g_gv[GV_CRIME].ok = H->installInlineHook(g_exe + 0x870FB0, (void*)CrimeDetour, (void**)&g_origCrime, sCrime, sizeof sCrime, "lua crime roll") != 0;
     g_gv[GV_TOUR].ok = H->installInlineHook(g_exe + 0x19DDB0, (void*)TourDetour, (void**)&g_origTour, sTour, sizeof sTour, "lua tourist count") != 0;
     g_gv[GV_SPORTH].ok = g_gv[GV_SPORTP].ok = H->installInlineHook(g_exe + 0x878270, (void*)PlanDetour, (void**)&g_origPlan, sPlan, sizeof sPlan, "lua daily plan") != 0;
-    char t[256] = ""; int k = 0;
+    UseInstall(); char t[512] = ""; int k = 0;
     for (int i = 0; i < GV_N; ++i) if (g_gv[i].ok) ++k; else { strcat(t, " "); strcat(t, g_gv[i].name); }
     LOG("game_value: %d of %d values available%s%s", k, GV_N, t[0] ? ", missing:" : "", t);
 }
@@ -1505,7 +1516,7 @@ static void CarInstall(void)
     LOG("car fixes: owner loyalty %s, dealer picks the best applicant %s", !wl ? "off (lua.ini)" : l ? "active" : "NOT patched", !wd ? "off (lua.ini)" : d ? "active" : "NOT patched");
 }
 // ---------------------------------------------------------------- 0.5.9: labs do research (lua.ini [lua]: lab_research = 3, 0 = off)
-// Uni-Schritt exe+0x1969A0: Fortschritt = Professoren x Besetzung x $CITIZEN_ABLE_SERVE (Typ +0xA24) x Forschungsanteil / ($COST x 60).
+// University step exe+0x1969A0: progress = professors x staffing x $CITIZEN_ABLE_SERVE (type +0xA24) x share of research / ($COST x 60).
 // Labs have 0 there (no students), so their research was always 0. For 0 the place now calculates with lab_research
 // (3 like the universities of the game); the student places (+0xDDC) of such buildings stay 0.
 static void LabInstall(void)
@@ -1791,7 +1802,7 @@ static const luaL_Reg kFuncs[] = {
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
-    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
+    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"on_game_event", l_on_game_event}, {"game_event_start", l_game_event_start}, {"game_event_stop", l_game_event_stop}, {"game_events", l_game_events}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
     {"on_day", l_on_day}, {"on_month", l_on_month}, {"on_year", l_on_year}, {"on_load", l_on_load},
     {"on_research_done", l_on_research_done}, {"on_building_built", l_on_building_built}, {"on_construction_started", l_on_construction_started}, {"on_building_window", l_on_building_window},
     {0, 0}

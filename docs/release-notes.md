@@ -1,4 +1,4 @@
-New: a small waterworks for the first town - pump, treatment and distribution in one building.
+New: a small waterworks for the first town, the events of the game under your control, and consumption and wear you can adjust.
 
 **Install:** unpack, copy the folder `tesmioloader` over the one of the TesmioLoader, set `lua=1` and `fenster=1` under `[plugins]` in `tesmioloader.ini`. Details are in `INSTALL.txt`. Your own scripts and settings stay.
 
@@ -10,6 +10,16 @@ New: a small waterworks for the first town - pump, treatment and distribution in
 - the building is in the folder `media_soviet`: copy it over `media_soviet` of the game, and `examples/mods/waterworks` to `plugins/lua/mods`
 - own model, nothing taken from the game
 - for scripts: `water_supply{ type = ... }`
+
+**Events of the game**
+- `game_value("epidemics" | "price_events" | "earthquakes", x)`: how often they come, 0 = never
+- `on_game_event(fn)`: change or refuse an event before it begins
+- `game_event_start`, `game_event_stop`, `game_events`: your own epidemics, price jumps (any raw good) and earthquakes
+
+**Consumption and wear** (`game_value`, 1 = as in the game)
+- `clothes_wear`, `electronics_wear`, `vehicle_wear`
+- `food_use`, `meat_use`, `clothes_use`, `electronics_use`, `alcohol_use`
+- `home_electricity`, `home_water`, `building_electricity`, `heating`, `fuel_use`
 
 **Fixed**
 - buildings that are finished at once (without `$COST_`) had no power, heat and water until the save was loaded again; this is a bug of the game and affects such buildings of other mods too

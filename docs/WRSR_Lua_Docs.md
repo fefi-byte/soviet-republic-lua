@@ -54,6 +54,7 @@ A script runs once from top to bottom when a save is loaded. It creates rules an
 | `on_load(fn)` | after a save was loaded and all scripts ran |
 | `on_research_done(fn(research))` | when a research reaches 100 % |
 | `on_building_built(fn(building))` | when a new building appears (checked about once per second) |
+| `on_game_event(fn(event))` | before an epidemic, a price jump or an earthquake of the game begins; can change or refuse it (section 5.6) |
 
 ```lua
 on_month(function()
@@ -382,6 +383,53 @@ Tested in the running game (0.9.2): placing with distances, workers, power, chem
 
 Ready-made: building `free_waterworks` (`tools/starter_buildings.py`; free, 5 workers, about 65 m³ per day, 25 % more chemicals per m³ than the small plant of the game) with the mod `examples/mods/waterworks`.
 
+### 5.6 Events of the game (`on_game_event`, `game_event_start`, 0.9.2)
+
+The game rolls three kinds of events once a day. At most one of each kind runs at a time.
+
+| Name | Chance per day | What the game rolls |
+|---|---|---|
+| `epidemic` | 1 : 1000 | 10-159 days |
+| `price` | 1 : 200 | one of oil, raw iron, raw coal: +45 % to +150 % or -15 % to -75 %, 10-109 days |
+| `earthquake` | 1 : 1200 | strength 3.5-7.5, radius 300-1000 m, one day |
+
+**How often:** `game_value("epidemics", x)`, `game_value("price_events", x)`, `game_value("earthquakes", x)`: 1 = as in the game, 2 = twice as often, 0 = never. Your own events and those of a campaign still work with 0.
+
+**Change or refuse:** the function gets the event as a table before it has any effect. `return false` refuses it, changed fields are taken over. Also called for events of campaign scripts, not for your own.
+
+```lua
+on_game_event(function(e)
+  if e.name == "epidemic" and world.year < 1965 then return false end
+  if e.name == "price" then e.strength = e.strength / 2 end
+end)
+```
+
+**Your own:**
+
+```lua
+game_event_start("price", { resource = "wood", strength = 0.8, days = 60 })   --> event, or nil and the reason
+game_event_stop("epidemic")                                                   --> true if one was running
+game_events()                                                                 --> list of the running events
+```
+
+Fields that are not given are rolled as by the game.
+
+| Field | Events | Meaning |
+|---|---|---|
+| `name`, `elapsed` | all | kind, days since the start (read only) |
+| `strength` | all | epidemic 0-1; price: 0.5 = up to +50 %, -0.5 = down to -50 % (-0.95 to 20); earthquake 0.1-10 |
+| `days` | epidemic, price | length, 2-360. If only this is changed, `peak` and `message_day` are stretched with it |
+| `peak` | epidemic, price | day of the greatest effect; it rises until then and fades afterwards |
+| `message_day` | epidemic, price | day on which the message of the game comes, -1 = no message (then use `notify`) |
+| `infection` | epidemic | risk of infection at the peak as 1 : n, the game takes 50-1049; smaller is worse |
+| `resource` | price | `oil`, `rawiron`, `rawcoal`, `wood`, `plants`, `rawgravel`, `rawbauxite`, `uranium`: only these have a base price. Everything made of them follows. The message has no picture for goods other than the three above |
+| `radius`, `x`, `z` | earthquake | metres and place; 0, 0 = a random building |
+
+- The effect on prices comes with the price calculation of the game, every few days.
+- Events belong to the game: they are in the save and go on without this plugin.
+- Nothing starts if events are switched off in the settings of the game; earthquakes have a setting of their own.
+- Events with several effects of your own: `examples/world_events.lua`. Example for this section: `examples/game_events.lua`.
+
 ## 6. Actions
 
 From events, callbacks and the console, also while the game is paused:
@@ -469,7 +517,7 @@ A command starting with `=` returns the expression: `= world.year`.
 | Name | Neutral | Meaning |
 |---|---|---|
 | `sickness` | 1 | frequency of random illness |
-| `epidemics` | 1 | frequency of new epidemics (1/1000 per day) |
+| `epidemics`, `price_events`, `earthquakes` | 1 | frequency of the events of the game, 0 = never (section 5.6) |
 | `hospital_healing` | 1 | healing of the seriously ill in hospital (0.25 per day up to 40 % health) |
 | `police_speed` | 1 | speed of police investigations |
 | `crime` | 1 | share of crime rolls that take place (0..1) |
@@ -478,6 +526,15 @@ A command starting with `=` returns the expression: `= world.year`.
 | `broadcast_loyalty` | 0 | points added to the loyalty limit of radio and TV |
 | `sport_health` | 1 | health gained by sport |
 | `sport_penalty` | 1 | penalties for missed sport |
+| `clothes_wear`, `electronics_wear` | 1 | how fast clothes and electronics of the citizens wear out (clothes: 1 point per round of about 3.6 days) |
+| `food_use`, `meat_use`, `clothes_use`, `electronics_use`, `alcohol_use` | 1 | amount a citizen buys each time. What it does to the citizen stays the same; if the shops run short the usual penalties follow |
+| `home_electricity`, `home_water` | 1 | electricity (light, radio, television) and water of residents at home |
+| `building_electricity` | 1 | electricity for lighting and staff in all other buildings. Electricity of a production is an input: `rule{ target = "input", resource = "eletric", mul = 0.8 }` |
+| `heating` | 1 | heat used by the buildings. If heat was short, a lower value also makes it warmer |
+| `fuel_use` | 1 | fuel consumption of all vehicles, trains, ships and aircraft; the windows of the game show the new value |
+| `vehicle_wear` | 1 | how fast vehicles wear out: 0.5 = they last twice as long, 0 = no wear |
+
+If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear and `fuel_use`, 0.01 to 20 for amounts (`heating` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
 
 ### 10.4 Research and labs
 
@@ -515,6 +572,8 @@ Version 0.9.0 was tested in the running game without other Lua mods, with a save
 
 New in 0.9.1, tested the same way: compressed saves, switching between saves and to a new game, own windows after loading, time limit, `load`, tables with references back, rules with `days`. `tests/run.sh` checks time limit, `load` and the saving of tables outside the game.
 
+New in 0.9.2, measured in the running game with 14,500 citizens (factor 1 against others): events started, stopped, changed, refused, saved and loaded, messages, no events in 49 days with frequency 0; food, meat and alcohol leaving the shops, wear of clothes, electricity and water at home, electricity of other buildings, heat produced in winter, fuel, wear of vehicles. Not tested: events of campaign scripts, trains, ships and aircraft on their own.
+
 The plugin Exhaust Filters (`scrubber.dll` 1.17.0) works next to this one, but not together with goods of your own: `resources.dll` of the TesmioLoader then uses the same place in the game, and Exhaust Filters does not start.
 
 ## 11. Examples
@@ -528,6 +587,7 @@ The plugin Exhaust Filters (`scrubber.dll` 1.17.0) works next to this one, but n
 | `bad_harvest.lua` | plants x2.5 for a year, through every production chain |
 | `research_labs.lua` | universities stop researching, labs need steel per research day |
 | `world_events.lua` | eight events with a chance per year: harvests, oil crisis, steel boom, closed borders, rouble crisis, currency reform. Console: `event("oil_crisis")`, `= events_active()` |
+| `game_events.lua` | the game's own epidemics and price jumps under your rules. Console: `price_shock("oil", 0.8, 60)` |
 | `electronics_leaps.lua` | four technology eras by research or year. Console: `= electronics_eras()`, `electronics_start("tv_wave")` |
 | `one_border_good.lua` | a good that only one border trades |
 | `ui_demo.lua`, `ui_building_window.lua`, `ui_replace_text.lua` | windows |

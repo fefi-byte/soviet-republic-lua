@@ -7,32 +7,23 @@
 //   heating                                heat used by heated buildings (exe+0x4AE620): demand and flow are divided by the same 60, the temperature stays
 //   vehicle_wear                           loss of remaining life of vehicles (exe+0x6F5C20)
 //   fuel_use                               consumption per second, a field of the vehicle type, so that windows and range show it too
-#define W_VTYPES 0x128F8           // vector of vehicle types
-#define VT_SIZE  0xA0C8
-#define VT_FUEL  0x86DC
-static struct { float homeA, homeB, water, build, heat, pad; double vehicle; } *g_use;             // near the exe, read by the game's code
-static float *g_vtOrig, *g_vtSet; static unsigned char* g_vtBase; static int g_nvt;
-static void FuelPush(float f)
-{
-    unsigned char** v = (unsigned char**)(World() + W_VTYPES); if (!rd(v, 16) || !v[0] || v[1] <= v[0] || (v[1] - v[0]) % VT_SIZE) return;
-    int n = (int)((v[1] - v[0]) / VT_SIZE); if (n > 20000 || !rd(v[0], VT_SIZE) || !rd(v[1] - VT_SIZE, VT_SIZE)) return;
-    if (v[0] != g_vtBase || n != g_nvt) {                              // first time or the list was read again: these are the original values
-        float *a = realloc(g_vtOrig, n * 4), *b; if (!a) return; g_vtOrig = a; b = realloc(g_vtSet, n * 4); if (!b) return; g_vtSet = b;
-        for (int i = 0; i < n; ++i) g_vtOrig[i] = g_vtSet[i] = *(float*)(v[0] + (size_t)i * VT_SIZE + VT_FUEL);
-        g_vtBase = v[0]; g_nvt = n;
-    }
-    for (int i = 0; i < n; ++i) { float* p = (float*)(v[0] + (size_t)i * VT_SIZE + VT_FUEL); if (*p != g_vtSet[i]) g_vtOrig[i] = *p; *p = g_vtSet[i] = g_vtOrig[i] * f; }
-}
+//   aging, birth_rate, life_expectancy, escape    round of a citizen: exe+0x8765B3, 0x8763A7, 0x865AF0, 0x876717
+static struct { float homeA, homeB, water, build, heat, age, birth, life[3], esc, hundred; double vehicle; unsigned char* vtBase; unsigned long long vtCount; double* vtTable; } *g_use;             // near the exe, read by the game's code
+#include "vehicles.c"
 static void UsePush(int i)
 {
     float v = g_gv[i].val;
-    if (i == GV_FUEL) FuelPush(v);
+    if (i == GV_FUEL) { FuelPush(); return; }
     if (!g_use) return;
     if (i == GV_HOMEEL) { g_use->homeA = *(float*)(g_exe + 0x951048) * v; g_use->homeB = *(float*)(g_exe + 0x951040) * v; }
     else if (i == GV_HOMEWA) g_use->water = *(float*)(g_exe + 0x95105C) * v;
     else if (i == GV_BUILDEL) g_use->build = *(float*)(g_exe + 0x951048) * v;
     else if (i == GV_HEATING) g_use->heat = *(float*)(g_exe + 0x952064) / v;
     else if (i == GV_VWEAR) g_use->vehicle = v;
+    else if (i == GV_AGING) g_use->age = *(float*)(g_exe + 0x951238) * v;
+    else if (i == GV_BIRTH) g_use->birth = *(float*)(g_exe + 0x9513CC) * v;
+    else if (i == GV_LIFE) { g_use->life[0] = *(float*)(g_exe + 0x951FB8) * v; g_use->life[1] = *(float*)(g_exe + 0x951F54) * v; g_use->life[2] = *(float*)(g_exe + 0x951F8C) * v; }
+    else if (i == GV_ESCAPE) g_use->esc = v;
 }
 // around the daily plan of a citizen: clothes and electronics of the person and up to three children
 typedef struct { unsigned char* p[4]; float c[4], e[4]; int on; } UseSave;
@@ -58,8 +49,8 @@ static int DispIs(unsigned site, const char* op, int n, unsigned target)        
 { int d; if (!GvSig(site, op, n)) return 0; memcpy(&d, g_exe + site + n, 4); return site + n + 4 + d == target; }
 static void UseInstall(void)
 {
-    unsigned char* m = (unsigned char*)H->allocNear(g_exe + 0x450000, 256); DWORD old; if (!m || !VirtualProtect(m, 256, PAGE_EXECUTE_READWRITE, &old)) return;
-    g_use = (void*)m; for (int i = GV_CWEAR; i < GV_N; ++i) UsePush(i);
+    unsigned char* m = (unsigned char*)H->allocNear(g_exe + 0x450000, 512); DWORD old; if (!m || !VirtualProtect(m, 512, PAGE_EXECUTE_READWRITE, &old)) return;
+    g_use = (void*)m; g_use->hundred = 100; g_use->vtCount = 0; for (int i = GV_CWEAR; i < GV_N; ++i) UsePush(i);
     if (DispIs(0x1D606F, "\xF3\x0F\x59\x1D", 4, 0x951048) && DispIs(0x1D6082, "\xF3\x0F\x59\x2D", 4, 0x951040) && DispIs(0x1D5F20, "\xF3\x0F\x59\x1D", 4, 0x951040))
         g_gv[GV_HOMEEL].ok = GvDisp(0x1D6073, &g_use->homeA) && GvDisp(0x1D6086, &g_use->homeB) && GvDisp(0x1D5F24, &g_use->homeB);
     if (DispIs(0x1A8CCD, "\xF3\x0F\x59\x15", 4, 0x95105C)) g_gv[GV_HOMEWA].ok = GvDisp(0x1A8CD1, &g_use->water);
@@ -67,8 +58,23 @@ static void UseInstall(void)
     if (DispIs(0x4AE732, "\xF3\x0F\x5E\x15", 4, 0x952064) && DispIs(0x4AE754, "\xF3\x0F\x5E\x05", 4, 0x952064)) g_gv[GV_HEATING].ok = GvDisp(0x4AE736, &g_use->heat) && GvDisp(0x4AE758, &g_use->heat);
     static const unsigned char sV[8] = { 0xF2,0x0F,0x58,0xB3,0xA8,0x1B,0x00,0x00 };                 // addsd xmm6, [rbx+1BA8h]: wear of this step
     if (GvSig(0x6F5D6D, sV, 8)) {
-        unsigned char *st = m + 64, c[64]; memcpy(c, sV, 8); memcpy(c + 8, "\xF2\x0F\x59\x35", 4); int d = (int)((unsigned char*)&g_use->vehicle - (st + 16)); memcpy(c + 12, &d, 4);      // mulsd xmm6, [factor]
-        g_gv[GV_VWEAR].ok = GvJump(0x6F5D6D, st, c, 16, 8);
+        unsigned char *st = m + 256, c[96]; int k = 0, d;               // rax, rcx, rdx are free here
+        #define UB(...) do { const unsigned char _b[] = { __VA_ARGS__ }; memcpy(c + k, _b, sizeof _b); k += sizeof _b; } while (0)
+        #define UR(p) do { d = (int)((unsigned char*)(p) - (st + k + 4)); memcpy(c + k, &d, 4); k += 4; } while (0)
+        memcpy(c, sV, 8); k = 8; UB(0xF2,0x0F,0x59,0x35); UR(&g_use->vehicle);                      // mulsd xmm6, [factor for all]
+        UB(0x48,0x8B,0x83,0x48,0x17,0x00,0x00, 0x48,0x2B,0x05); UR(&g_use->vtBase);                  // mov rax, [rbx+1748h]; sub rax, [first type]
+        UB(0x31,0xD2, 0xB9,0xC8,0xA0,0x00,0x00, 0x48,0xF7,0xF1, 0x48,0x3B,0x05); UR(&g_use->vtCount); // xor edx, edx; mov ecx, 0A0C8h; div rcx; cmp rax, [number]
+        UB(0x73,0x0C, 0x48,0x8B,0x0D); UR(&g_use->vtTable); UB(0xF2,0x0F,0x59,0x34,0xC1);            // jae +12; mov rcx, [table]; mulsd xmm6, [rcx+rax*8]
+        g_gv[GV_VWEAR].ok = GvJump(0x6F5D6D, st, c, k, 8);
+    }
+    if (DispIs(0x8765B3, "\xF3\x0F\x58\x05", 4, 0x951238)) g_gv[GV_AGING].ok = GvDisp(0x8765B7, &g_use->age);
+    if (DispIs(0x8763A7, "\xF3\x0F\x59\x35", 4, 0x9513CC)) g_gv[GV_BIRTH].ok = GvDisp(0x8763AB, &g_use->birth);
+    if (DispIs(0x865AF0, "\xF3\x0F\x10\x05", 4, 0x951FB8) && DispIs(0x865B11, "\xF3\x0F\x59\x0D", 4, 0x951F54) && DispIs(0x865B20, "\xF3\x0F\x59\x05", 4, 0x951F8C))
+        g_gv[GV_LIFE].ok = GvDisp(0x865AF4, &g_use->life[0]) && GvDisp(0x865B15, &g_use->life[1]) && GvDisp(0x865B24, &g_use->life[2]);
+    if (DispIs(0x876717, "\xF3\x0F\x59\x05", 4, 0x952160)) {                                       // xmm0 = chance to stay in %; away from 100 by the factor
+        unsigned char *st = m + 384, c[64]; int k = 0, d;
+        UB(0xF3,0x0F,0x59,0x05); UR(&g_use->hundred); UB(0xF3,0x0F,0x5C,0x05); UR(&g_use->hundred); UB(0xF3,0x0F,0x59,0x05); UR(&g_use->esc); UB(0xF3,0x0F,0x58,0x05); UR(&g_use->hundred);
+        g_gv[GV_ESCAPE].ok = GvJump(0x876717, st, c, k, 8);
     }
     int pl = g_gv[GV_SPORTH].ok; g_gv[GV_CWEAR].ok = g_gv[GV_EWEAR].ok = g_gv[GV_UFOOD].ok = g_gv[GV_UMEAT].ok = g_gv[GV_UCLOTH].ok = g_gv[GV_UELEC].ok = g_gv[GV_UALCO].ok = pl;
     g_gv[GV_FUEL].ok = 1;

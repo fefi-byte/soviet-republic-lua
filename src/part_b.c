@@ -1365,7 +1365,7 @@ static void MedInstall(void)
 // ---------------------------------------------------------------- 0.5.6: game_value(name [, value]) - single quantities the game calculates with
 // Does not touch values of citizens: only factors/additions in formulas the game calculates itself. NewState sets everything back to neutral.
 enum { GV_SICK, GV_EPID, GV_HEAL, GV_POLICE, GV_CRIME, GV_TOUR, GV_MONU, GV_RADIO, GV_SPORTH, GV_SPORTP, GV_PRICE, GV_QUAKE,
-    GV_CWEAR, GV_EWEAR, GV_UFOOD, GV_UMEAT, GV_UCLOTH, GV_UELEC, GV_UALCO, GV_HOMEEL, GV_HOMEWA, GV_BUILDEL, GV_HEATING, GV_VWEAR, GV_FUEL, GV_N };
+    GV_CWEAR, GV_EWEAR, GV_UFOOD, GV_UMEAT, GV_UCLOTH, GV_UELEC, GV_UALCO, GV_HOMEEL, GV_HOMEWA, GV_BUILDEL, GV_HEATING, GV_VWEAR, GV_FUEL, GV_AGING, GV_BIRTH, GV_LIFE, GV_ESCAPE, GV_N };
 static struct { const char* name; float def, lo, hi, val; int ok; } g_gv[GV_N] = {
     {"sickness", 1, 0.05f, 20, 1, 0},          // frequency of random illnesses (exe+0x87D33A)
     {"epidemics", 1, 0, 20, 1, 0},             // frequency of new epidemics (exe+0x4A9E0D, 1/1000 per day), 0 = none (events.c)
@@ -1383,6 +1383,7 @@ static struct { const char* name; float def, lo, hi, val; int ok; } g_gv[GV_N] =
     {"food_use", 1, 0.01f, 20, 1, 0}, {"meat_use", 1, 0.01f, 20, 1, 0}, {"clothes_use", 1, 0.01f, 20, 1, 0}, {"electronics_use", 1, 0.01f, 20, 1, 0}, {"alcohol_use", 1, 0.01f, 20, 1, 0},
     {"home_electricity", 1, 0.01f, 20, 1, 0}, {"home_water", 1, 0.01f, 20, 1, 0}, {"building_electricity", 1, 0.01f, 20, 1, 0}, {"heating", 1, 0.05f, 20, 1, 0},
     {"vehicle_wear", 1, 0, 20, 1, 0}, {"fuel_use", 1, 0, 20, 1, 0},
+    {"aging", 1, 0, 20, 1, 0}, {"birth_rate", 1, 0, 20, 1, 0}, {"life_expectancy", 1, 0.5f, 5, 1, 0}, {"escape", 1, 0, 20, 1, 0},
 };
 static float* g_near;      // near variables: 0 illness factor of n, 1 healing per day, 2 units per day / speed, 3 monument +, 4 broadcast +
 typedef unsigned long long (*t_Crime)(void* w, unsigned char* p, float x);
@@ -1802,7 +1803,7 @@ static const luaL_Reg kFuncs[] = {
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
-    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"on_game_event", l_on_game_event}, {"game_event_start", l_game_event_start}, {"game_event_stop", l_game_event_stop}, {"game_events", l_game_events}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
+    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"on_game_event", l_on_game_event}, {"game_event_start", l_game_event_start}, {"game_event_stop", l_game_event_stop}, {"game_events", l_game_events}, {"vehicle_types", l_vehicle_types}, {"vehicle_set", l_vehicle_set}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
     {"on_day", l_on_day}, {"on_month", l_on_month}, {"on_year", l_on_year}, {"on_load", l_on_load},
     {"on_research_done", l_on_research_done}, {"on_building_built", l_on_building_built}, {"on_construction_started", l_on_construction_started}, {"on_building_window", l_on_building_window},
     {0, 0}
@@ -1817,7 +1818,7 @@ static void NewState(void)
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
     WaterReset();
     g_nneed = 0; free(g_needFile.d); g_needFile.d = 0; g_needFile.n = 0;   // 0.7.0: need_add registers again on loading
-    GvReset();                      // 0.5.6: game_value neutral
+    GvReset(); VehReset();          // 0.5.6: game_value neutral; vehicle types as in the game
     g_unedu.on = 0;                 // scripts switch it on again on loading
     g_massCap = 1; g_massLimit = 1.0;
     L = luaL_newstate();

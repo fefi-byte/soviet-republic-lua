@@ -62,6 +62,7 @@ Ready-made files: [releases](https://github.com/fefi-byte/soviet-republic-lua/re
 | `electronics_leaps.lua` | technology leaps by research or year |
 | `world_events.lua` | random world events with prices and production |
 | `game_events.lua` | the game's own epidemics and price jumps under your rules |
+| `long_game.lua` | slower aging, wear and prices, vehicle types for long games |
 | `one_border_good.lua` | a good that only one border trades |
 | `ui_demo.lua`, `ui_building_window.lua`, `ui_replace_text.lua` | own windows, rows in building windows, replaced texts |
 | `research/example.lua` | own research |

@@ -430,6 +430,36 @@ Fields that are not given are rolled as by the game.
 - Nothing starts if events are switched off in the settings of the game; earthquakes have a setting of their own.
 - Events with several effects of your own: `examples/world_events.lua`. Example for this section: `examples/game_events.lua`.
 
+### 5.7 Vehicle types (`vehicle_types`, `vehicle_set`, 0.9.2)
+
+`vehicle_set(filter, fields)` changes the data of vehicle types and returns how many were changed. The game reads them from the type everywhere, so vehicles on the road, filling stations and the windows for buying follow at once.
+
+```lua
+vehicle_set("t111", { fuel = 1.3, wear = 0.7 })          -- every type with "t111" in its name
+vehicle_set({ kind = "locomotive" }, { cost = 1.5 })     -- all locomotives
+vehicle_set("=vehicles/covered_skd_706rttn", { speed = 1.2, to = 1990 })   -- exactly this one
+```
+
+| Field | Meaning (all but the years are factors, 1 = as in the game) |
+|---|---|
+| `fuel` | consumption, multiplied with `game_value("fuel_use")` |
+| `tank` | size of the tank |
+| `speed` | top speed |
+| `power` | engine |
+| `capacity` | load or passengers |
+| `wear` | how fast it wears out, multiplied with `game_value("vehicle_wear")` |
+| `cost` | material and work: the price for buying and selling follows, and so does the material in a vehicle factory |
+| `from`, `to` | years in which it can be bought, 0 = as in the game |
+
+- Filter: a part of the name, `"=name"` for exactly one, `{ name =, kind = }`, `nil` or `""` for all. Kinds: `road`, `road_service`, `wagon`, `locomotive`, `rail_service`, `ship`, `cabin`, `airplane`, `container`, `helicopter`.
+- A later call replaces the same fields, nothing adds up. Fields that are not given stay.
+- Not saved: everything is reset when the scripts reload, so set it in the script or in `on_load`.
+- `vehicle_types([filter])` lists the types: `name`, `kind`, `text` (for `game_text`), `fuel` (tonnes per second of driving, 60 per day), `tank` (t), `speed` (km/h), `power` (kW), `capacity`, `weight` (t), `lifespan` (days, 0 = by kind), `from`, `to`, `material = { steel = 9.4, ... }`, `wear` (factor).
+
+```lua
+for _, v in ipairs(vehicle_types("skd")) do print(v.name, game_text(v.text), v.speed, v.capacity, v.from) end
+```
+
 ## 6. Actions
 
 From events, callbacks and the console, also while the game is paused:
@@ -533,8 +563,12 @@ A command starting with `=` returns the expression: `= world.year`.
 | `heating` | 1 | heat used by the buildings. If heat was short, a lower value also makes it warmer |
 | `fuel_use` | 1 | fuel consumption of all vehicles, trains, ships and aircraft; the windows of the game show the new value |
 | `vehicle_wear` | 1 | how fast vehicles wear out: 0.5 = they last twice as long, 0 = no wear |
+| `aging` | 1 | how fast citizens age. The game: about 16 years per year of the calendar; `1 / 16.5` = real time, 0 = nobody ages |
+| `birth_rate` | 1 | chance of births. It does not follow `aging`: with slower aging lower it as well, otherwise the city grows |
+| `life_expectancy` | 1 | 35 to 90 years by happiness and health, times this value (0.5 to 5) |
+| `escape` | 1 | chance that a citizen without any happiness leaves the republic, 0 = nobody. Grown-up children who find no flat still go |
 
-If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear and `fuel_use`, 0.01 to 20 for amounts (`heating` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
+If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear, `fuel_use`, `aging`, `birth_rate` and `escape`, 0.01 to 20 for amounts (`heating` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
 
 ### 10.4 Research and labs
 
@@ -572,7 +606,7 @@ Version 0.9.0 was tested in the running game without other Lua mods, with a save
 
 New in 0.9.1, tested the same way: compressed saves, switching between saves and to a new game, own windows after loading, time limit, `load`, tables with references back, rules with `days`. `tests/run.sh` checks time limit, `load` and the saving of tables outside the game.
 
-New in 0.9.2, measured in the running game with 14,500 citizens (factor 1 against others): events started, stopped, changed, refused, saved and loaded, messages, no events in 49 days with frequency 0; food, meat and alcohol leaving the shops, wear of clothes, electricity and water at home, electricity of other buildings, heat produced in winter, fuel, wear of vehicles. Not tested: events of campaign scripts, trains, ships and aircraft on their own.
+New in 0.9.2, measured in the running game with 14,500 citizens (factor 1 against others): events started, stopped, changed, refused, saved and loaded, messages, no events in 49 days with frequency 0; food, meat and alcohol leaving the shops, wear of clothes, electricity and water at home, electricity of other buildings, heat produced in winter, fuel, wear and speed of vehicles (all and single types), aging, births, life expectancy. Not tested: events of campaign scripts, trains, ships and aircraft on their own.
 
 The plugin Exhaust Filters (`scrubber.dll` 1.17.0) works next to this one, but not together with goods of your own: `resources.dll` of the TesmioLoader then uses the same place in the game, and Exhaust Filters does not start.
 
@@ -588,6 +622,7 @@ The plugin Exhaust Filters (`scrubber.dll` 1.17.0) works next to this one, but n
 | `research_labs.lua` | universities stop researching, labs need steel per research day |
 | `world_events.lua` | eight events with a chance per year: harvests, oil crisis, steel boom, closed borders, rouble crisis, currency reform. Console: `event("oil_crisis")`, `= events_active()` |
 | `game_events.lua` | the game's own epidemics and price jumps under your rules. Console: `price_shock("oil", 0.8, 60)` |
+| `long_game.lua` | slower aging, other wear and consumption, vehicle types. Console: `= truck("706")` |
 | `electronics_leaps.lua` | four technology eras by research or year. Console: `= electronics_eras()`, `electronics_start("tv_wave")` |
 | `one_border_good.lua` | a good that only one border trades |
 | `ui_demo.lua`, `ui_building_window.lua`, `ui_replace_text.lua` | windows |

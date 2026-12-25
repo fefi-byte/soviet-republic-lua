@@ -21,6 +21,13 @@ New: a small waterworks for the first town, the events of the game under your co
 - `food_use`, `meat_use`, `clothes_use`, `electronics_use`, `alcohol_use`
 - `home_electricity`, `home_water`, `building_electricity`, `heating`, `fuel_use`
 
+**Citizens** (`game_value`)
+- `aging`, `birth_rate`, `life_expectancy`, `escape`
+
+**Vehicle types**
+- `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all
+- `vehicle_types()` lists all types with their data
+
 **Fixed**
 - buildings that are finished at once (without `$COST_`) had no power, heat and water until the save was loaded again; this is a bug of the game and affects such buildings of other mods too
 

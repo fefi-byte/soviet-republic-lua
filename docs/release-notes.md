@@ -28,6 +28,9 @@ New: a small waterworks for the first town, the events of the game under your co
 - `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all
 - `vehicle_types()` lists all types with their data
 
+**For mods**
+- a mod folder may contain a complete `research.ini` (`media_soviet/research/`), so a mod with its own tree can be removed by deleting one folder
+
 **Fixed**
 - buildings that are finished at once (without `$COST_`) had no power, heat and water until the save was loaded again; this is a bug of the game and affects such buildings of other mods too
 

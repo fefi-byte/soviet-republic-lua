@@ -1118,10 +1118,18 @@ static char* ReadAll(const char* p)
     if (t && ReadFile(f, t, n, &r, NULL) && r == n) t[r] = 0; else { free(t); t = 0; }
     CloseHandle(f); return t;
 }
+static int ModList(char names[][MAX_PATH], int max);
+// 0.9.2: a mod may bring a whole research.ini of its own: mods\\<mod>\\media_soviet\\research\\research.ini (the first one counts)
+static int ModResearchIni(char* out, size_t n)
+{
+    static char m[64][MAX_PATH]; int k = ModList(m, 64);
+    for (int i = 0; i < k; ++i) { snprintf(out, n, "%s\\mods\\%s\\media_soviet\\research\\research.ini", g_dir, m[i]); if (GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES) return 1; }
+    return 0;
+}
 static char* ReadResearchIni(void)
 {
-    char p[MAX_PATH * 2]; char* t = 0;
-    if (H->structSize >= offsetof(TsmHost, vfsRoot) + sizeof(void*) && H->vfsRoot && H->vfsRoot[0]) { snprintf(p, sizeof p, "%s\\media_soviet\\research\\research.ini", H->vfsRoot); t = ReadAll(p); }
+    char p[MAX_PATH * 2]; char* t = ModResearchIni(p, sizeof p) ? ReadAll(p) : 0;
+    if (!t && H->structSize >= offsetof(TsmHost, vfsRoot) + sizeof(void*) && H->vfsRoot && H->vfsRoot[0]) { snprintf(p, sizeof p, "%s\\media_soviet\\research\\research.ini", H->vfsRoot); t = ReadAll(p); }
     if (!t) { char e[MAX_PATH]; GetModuleFileNameA((HMODULE)H->exeModule, e, sizeof e); char* s = strrchr(e, '\\'); if (s) *s = 0; snprintf(p, sizeof p, "%s\\media_soviet\\research\\research.ini", e); t = ReadAll(p); }
     return t;
 }
@@ -1237,7 +1245,7 @@ static const char* ResRedirect(const char* p, const char* m, char* buf, size_t n
 {
     if (!p || !m || m[0] != 'r') return p;
     size_t l = strlen(p); if (l < 13 || l > n - 64) return p;
-    if (EndsPath(p, "research/research.ini")) return ResearchMerge(buf, n) ? buf : p;
+    if (EndsPath(p, "research/research.ini")) { if (ResearchMerge(buf, n)) return buf; if (!ModResearchIni(buf, n)) return p; LOG("research.ini of a mod is used: %s", buf + strlen(g_dir) + 1); return buf; }
     if (!g_nResPic || _stricmp(p + l - 4, ".png")) return p;
     const char* s = p + l; while (s > p && s[-1] != '/' && s[-1] != '\\') --s;
     if (s - p < 9 || _strnicmp(s - 9, "research", 8)) return p;

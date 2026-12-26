@@ -77,6 +77,7 @@ plugins/lua/mods/my_mod/anything.lua      more files, loaded with include("anyth
 plugins/lua/mods/my_mod/research/*.lua    own researches (section 5.1)
 plugins/lua/mods/my_mod/resources/*.lua   own goods (section 5.3, 0.7.1)
 plugins/lua/mods/my_mod/media_soviet/...  own pictures and models (.png .dds .nmf .mtl), used when the game does not find the file (0.7.1)
+plugins/lua/mods/my_mod/media_soviet/research/research.ini   a whole research tree of your own instead of that of the game (0.9.2; only one mod)
 ```
 
 - Folder name: letters, digits, `_` and `-`. A `_` at the beginning switches the mod off.

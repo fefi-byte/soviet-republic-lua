@@ -568,8 +568,9 @@ A command starting with `=` returns the expression: `= world.year`.
 | `birth_rate` | 1 | chance of births. It does not follow `aging`: with slower aging lower it as well, otherwise the city grows |
 | `life_expectancy` | 1 | 35 to 90 years by happiness and health, times this value (0.5 to 5) |
 | `escape` | 1 | chance that a citizen without any happiness leaves the republic, 0 = nobody. Grown-up children who find no flat still go |
+| `construction_speed` | 1 | work done per day on building sites, roads, tracks and sites paid with money. The material is used up just as much faster, so it has to arrive in time |
 
-If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear, `fuel_use`, `aging`, `birth_rate` and `escape`, 0.01 to 20 for amounts (`heating` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
+If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear, `fuel_use`, `aging`, `birth_rate` and `escape`, 0.01 to 20 for amounts (`heating` and `construction_speed` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
 
 ### 10.4 Research and labs
 

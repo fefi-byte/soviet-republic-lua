@@ -21,6 +21,9 @@ New: a small waterworks for the first town, the events of the game under your co
 - `food_use`, `meat_use`, `clothes_use`, `electronics_use`, `alcohol_use`
 - `home_electricity`, `home_water`, `building_electricity`, `heating`, `fuel_use`
 
+**Construction** (`game_value`)
+- `construction_speed`: work done on building sites, roads and tracks
+
 **Citizens** (`game_value`)
 - `aging`, `birth_rate`, `life_expectancy`, `escape`
 

@@ -7,8 +7,10 @@
 //   heating                                heat used by heated buildings (exe+0x4AE620): demand and flow are divided by the same 60, the temperature stays
 //   vehicle_wear                           loss of remaining life of vehicles (exe+0x6F5C20)
 //   fuel_use                               consumption per second, a field of the vehicle type, so that windows and range show it too
+//   construction_speed                     work done on building sites (exe+0x1719A0): work = time * (people + machines) / workdays, at 0x173513 for buildings,
+//                                          0x171FE5 for roads and tracks built by vehicles, 0x173696 for sites paid with money; the material follows the progress
 //   aging, birth_rate, life_expectancy, escape    round of a citizen: exe+0x8765B3, 0x8763A7, 0x865AF0, 0x876717
-static struct { float homeA, homeB, water, build, heat, age, birth, life[3], esc, hundred; double vehicle; unsigned char* vtBase; unsigned long long vtCount; double* vtTable; } *g_use;             // near the exe, read by the game's code
+static struct { float homeA, homeB, water, build, heat, age, birth, life[3], esc, hundred, site, pad; double vehicle; unsigned char* vtBase; unsigned long long vtCount; double* vtTable; } *g_use;             // near the exe, read by the game's code
 #include "vehicles.c"
 static void UsePush(int i)
 {
@@ -24,6 +26,7 @@ static void UsePush(int i)
     else if (i == GV_BIRTH) g_use->birth = *(float*)(g_exe + 0x9513CC) * v;
     else if (i == GV_LIFE) { g_use->life[0] = *(float*)(g_exe + 0x951FB8) * v; g_use->life[1] = *(float*)(g_exe + 0x951F54) * v; g_use->life[2] = *(float*)(g_exe + 0x951F8C) * v; }
     else if (i == GV_ESCAPE) g_use->esc = v;
+    else if (i == GV_SITE) g_use->site = v;
 }
 // around the daily plan of a citizen: clothes and electronics of the person and up to three children
 typedef struct { unsigned char* p[4]; float c[4], e[4]; int on; } UseSave;
@@ -49,7 +52,7 @@ static int DispIs(unsigned site, const char* op, int n, unsigned target)        
 { int d; if (!GvSig(site, op, n)) return 0; memcpy(&d, g_exe + site + n, 4); return site + n + 4 + d == target; }
 static void UseInstall(void)
 {
-    unsigned char* m = (unsigned char*)H->allocNear(g_exe + 0x450000, 512); DWORD old; if (!m || !VirtualProtect(m, 512, PAGE_EXECUTE_READWRITE, &old)) return;
+    unsigned char* m = (unsigned char*)H->allocNear(g_exe + 0x450000, 1024); DWORD old; if (!m || !VirtualProtect(m, 1024, PAGE_EXECUTE_READWRITE, &old)) return;
     g_use = (void*)m; g_use->hundred = 100; g_use->vtCount = 0; for (int i = GV_CWEAR; i < GV_N; ++i) UsePush(i);
     if (DispIs(0x1D606F, "\xF3\x0F\x59\x1D", 4, 0x951048) && DispIs(0x1D6082, "\xF3\x0F\x59\x2D", 4, 0x951040) && DispIs(0x1D5F20, "\xF3\x0F\x59\x1D", 4, 0x951040))
         g_gv[GV_HOMEEL].ok = GvDisp(0x1D6073, &g_use->homeA) && GvDisp(0x1D6086, &g_use->homeB) && GvDisp(0x1D5F24, &g_use->homeB);
@@ -76,6 +79,12 @@ static void UseInstall(void)
         UB(0xF3,0x0F,0x59,0x05); UR(&g_use->hundred); UB(0xF3,0x0F,0x5C,0x05); UR(&g_use->hundred); UB(0xF3,0x0F,0x59,0x05); UR(&g_use->esc); UB(0xF3,0x0F,0x58,0x05); UR(&g_use->hundred);
         g_gv[GV_ESCAPE].ok = GvJump(0x876717, st, c, k, 8);
     }
+    static const struct { unsigned at; unsigned char op, fac; } site[3] = { { 0x173513, 0xE6, 0x25 }, { 0x171FE5, 0xD6, 0x15 }, { 0x173696, 0xC6, 0x05 } };       // mulss xmm12 / xmm10 / xmm8, xmm6
+    int ns = 0; for (int i = 0; i < 3; ++i) { unsigned char q[5] = { 0xF3,0x44,0x0F,0x59, site[i].op }; ns += GvSig(site[i].at, q, 5) != 0; }
+    if (ns == 3) { g_gv[GV_SITE].ok = 1; for (int i = 0; i < 3; ++i) {
+        unsigned char *st = m + 512 + 64 * i, c[64]; int k = 0, d;
+        UB(0xF3,0x44,0x0F,0x59,site[i].op, 0xF3,0x44,0x0F,0x59,site[i].fac); UR(&g_use->site);
+        g_gv[GV_SITE].ok &= GvJump(site[i].at, st, c, k, 5); } }
     int pl = g_gv[GV_SPORTH].ok; g_gv[GV_CWEAR].ok = g_gv[GV_EWEAR].ok = g_gv[GV_UFOOD].ok = g_gv[GV_UMEAT].ok = g_gv[GV_UCLOTH].ok = g_gv[GV_UELEC].ok = g_gv[GV_UALCO].ok = pl;
     g_gv[GV_FUEL].ok = 1;
 }

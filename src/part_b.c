@@ -1373,7 +1373,7 @@ static void MedInstall(void)
 // ---------------------------------------------------------------- 0.5.6: game_value(name [, value]) - single quantities the game calculates with
 // Does not touch values of citizens: only factors/additions in formulas the game calculates itself. NewState sets everything back to neutral.
 enum { GV_SICK, GV_EPID, GV_HEAL, GV_POLICE, GV_CRIME, GV_TOUR, GV_MONU, GV_RADIO, GV_SPORTH, GV_SPORTP, GV_PRICE, GV_QUAKE,
-    GV_CWEAR, GV_EWEAR, GV_UFOOD, GV_UMEAT, GV_UCLOTH, GV_UELEC, GV_UALCO, GV_HOMEEL, GV_HOMEWA, GV_BUILDEL, GV_HEATING, GV_VWEAR, GV_FUEL, GV_AGING, GV_BIRTH, GV_LIFE, GV_ESCAPE, GV_N };
+    GV_CWEAR, GV_EWEAR, GV_UFOOD, GV_UMEAT, GV_UCLOTH, GV_UELEC, GV_UALCO, GV_HOMEEL, GV_HOMEWA, GV_BUILDEL, GV_HEATING, GV_VWEAR, GV_FUEL, GV_AGING, GV_BIRTH, GV_LIFE, GV_ESCAPE, GV_SITE, GV_N };
 static struct { const char* name; float def, lo, hi, val; int ok; } g_gv[GV_N] = {
     {"sickness", 1, 0.05f, 20, 1, 0},          // frequency of random illnesses (exe+0x87D33A)
     {"epidemics", 1, 0, 20, 1, 0},             // frequency of new epidemics (exe+0x4A9E0D, 1/1000 per day), 0 = none (events.c)
@@ -1392,6 +1392,7 @@ static struct { const char* name; float def, lo, hi, val; int ok; } g_gv[GV_N] =
     {"home_electricity", 1, 0.01f, 20, 1, 0}, {"home_water", 1, 0.01f, 20, 1, 0}, {"building_electricity", 1, 0.01f, 20, 1, 0}, {"heating", 1, 0.05f, 20, 1, 0},
     {"vehicle_wear", 1, 0, 20, 1, 0}, {"fuel_use", 1, 0, 20, 1, 0},
     {"aging", 1, 0, 20, 1, 0}, {"birth_rate", 1, 0, 20, 1, 0}, {"life_expectancy", 1, 0.5f, 5, 1, 0}, {"escape", 1, 0, 20, 1, 0},
+    {"construction_speed", 1, 0.05f, 20, 1, 0},
 };
 static float* g_near;      // near variables: 0 illness factor of n, 1 healing per day, 2 units per day / speed, 3 monument +, 4 broadcast +
 typedef unsigned long long (*t_Crime)(void* w, unsigned char* p, float x);

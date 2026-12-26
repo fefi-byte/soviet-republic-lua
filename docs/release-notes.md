@@ -26,6 +26,7 @@ New: a small waterworks for the first town, the events of the game under your co
 - `construction_speed`: work done on building sites, roads and tracks
 
 **Citizens** (`game_value`)
+- `world.citizens`: number of inhabitants
 - `aging`, `birth_rate`, `life_expectancy`, `escape`
 
 **Own windows** (fenster.dll 1.6)

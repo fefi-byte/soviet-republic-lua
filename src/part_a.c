@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.9.4"
+#define VERSION "0.9.5"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u

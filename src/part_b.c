@@ -444,6 +444,7 @@ static int world_index(lua_State* s)
 {
     const char* k = luaL_checkstring(s, 2); unsigned char* w = World();
     if (!strcmp(k, "year")) lua_pushinteger(s, *(int*)(w + W_YEAR));
+    else if (!strcmp(k, "citizens")) lua_pushinteger(s, *(int*)(w + 0xC780));      // counted by the game every few seconds (exe+339812): inhabitants with children, without tourists
     else if (!strcmp(k, "day")) lua_pushinteger(s, *(int*)(w + W_DAY) + 1);
     else if (!strcmp(k, "month")) lua_pushinteger(s, MonthOf(*(int*)(w + W_DAY)) + 1);
     else if (!strcmp(k, "date")) lua_pushinteger(s, Today());

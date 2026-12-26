@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.4).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.5).
 
 ## Contents
 1. Setup
@@ -183,6 +183,7 @@ At the next production step. The cache is rebuilt on every rule change and on ev
 |---|---|
 | `world.year`, `world.month` (1–12), `world.day` (1–365) | date |
 | `world.date` | running day number (year × 365 + day), for comparisons |
+| `world.citizens` | inhabitants with their children, without tourists (0.9.5; counted by the game every few seconds, 0 right after loading) |
 | `world.usd`, `world.rub` | balances |
 | `world.building_count`, `world.citizen_count` | counts |
 | `world.settings` | game settings (0.5.2): `realistic`, `research`, `traffic` (0/1) and `electricity_level`, `water_management`, `waste_management`, `maintenance`, `seasons`, `day_night`, `worker_demands_level`, `events`, `fires`, `pollution`, `vehicle_lock`, `education_level`, `crime` (0 = off, higher = level). Names from the game's script language (GameSetting). Checked: waste_management 2 in a save with waste management, 0 without |

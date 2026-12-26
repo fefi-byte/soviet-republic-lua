@@ -25,7 +25,7 @@
 #include "tesmio_api.h"
 
 #define TAG "fenster"
-#define VERSION "1.5"
+#define VERSION "1.6"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -68,7 +68,7 @@ static t_Col e_Col; static t_Pos e_Pos; static t_Dim e_Dim; static t_Print e_Pri
 typedef unsigned (*t_TexW)(void*); static t_TexW e_TexW; typedef void (*t_TexLoad)(void*, const char*, int, int, int, int);
 static t_CMT e_CMT; static t_GetShader e_Shader; static t_FontSize e_FontSize; static t_Mouse e_Mouse;
 static t_PAT o_PAT; static t_Print o_GamePrintL;
-static t_Bool o_LPress, o_LDown, o_RPress, o_RDown, o_LPressA, o_RPressA;
+typedef void (*t_Refresh)(void*, void*, void*); static t_Refresh o_Refresh;
 
 static void* Sym(const char* n)
 {
@@ -248,7 +248,9 @@ static void PushEv(int kind, int win, int elem, float value) { PushEvD(kind, win
 
 // input of the current frame
 static float g_mx, g_my; static int g_ldown, g_lprev, g_lpress, g_lrel;
-static volatile LONG g_mouseOverUs;   // for the game: mouse is over our window
+static volatile LONG g_mouseOverUs;   // the mouse is over one of our free windows
+static volatile LONG g_realL, g_realR;  // buttons as they really are (the game may be shown "up", see d_Refresh)
+#define MOUSE_BYTES 0x300               // C3D_INPUT: left down, left press, right down, right press
 
 static FCOL Col(unsigned argb) { FCOL c = { ((argb >> 16) & 255) / 255.f, ((argb >> 8) & 255) / 255.f, (argb & 255) / 255.f, ((argb >> 24) & 255) / 255.f }; return c; }
 static int In(float x, float y, float w, float h) { return g_mx >= x && g_mx < x + w && g_my >= y && g_my < y + h; }
@@ -263,6 +265,33 @@ static void Text(float x, float y, float size, unsigned col, const wchar_t* s, i
     TextCmd* t = &g_txt[g_ntxt++];
     t->font = f; t->x = x; t->y = y; t->col = col; t->center = center;
     wcsncpy(t->s, s, 127); t->s[127] = 0;
+}
+
+// print the collected texts now
+static void PrintTexts(void)
+{
+    for (int i = 0; i < g_ntxt; i++) {
+        TextCmd* t = &g_txt[i];
+        if (t->center) e_PrintC(FontMgr(), t->font, t->x - g_screenW * 0.5f, t->y, t->col, L"%ls", t->s);
+        else e_PrintL(FontMgr(), t->font, t->x, t->y, t->col, L"%ls", t->s);
+    }
+    g_ntxt = 0;
+    o_PAT(FontMgr(), "Basic");
+}
+
+// the topmost visible window at this point (or the one being dragged), -1 = none (g_lock held)
+static int TopWindow(float x, float y)
+{
+    for (int k = g_norder - 1; k >= 0; k--) { Win* w = &g_win[g_order[k]];
+        if (w->used && !w->attached && w->visible && (w->dragging || (x >= w->x && x < w->x + w->w && y >= w->y - 10 && y < w->y + w->h + 4))) return g_order[k]; }
+    return -1;
+}
+static int MouseOverWindow(void)
+{
+    if (!TryEnterCriticalSection(&g_lock)) return g_mouseOverUs;
+    __attribute__((aligned(16))) float m[16] = { 0 }; e_Mouse(Input(), (V3*)m);
+    int o = TopWindow(m[0], m[1]) >= 0;
+    LeaveCriticalSection(&g_lock); return o;
 }
 
 // draw one window and evaluate the mouse (drawing thread, g_lock held)
@@ -632,21 +661,15 @@ static void BuildingWindowFrame(unsigned char* wnd)
     if (w->n > 0 && w->visible) {
         g_ntxt = 0;
         float ox = wx + oxs + 16.0f, oy = bottom + 6;   // x = centre + offset(-half the width) + margin
-        int press = g_lpress;
+        int hit = !g_mouseOverUs, press = hit && g_lpress;  // a free window may lie on top
         // scrolling: the panel shifts by this amount while drawing -> shift the mouse for the hit test as well
         float scroll = e_ClipOff ? e_ClipOff(Panel()) : 0;
         float savedY = g_my; g_my = g_my - scroll;   // scroll is negative when scrolled down
         e_Begin(Panel(), NULL, 0);
-        float nb = DoElems(k, ox, oy, 1, &press);
+        float nb = DoElems(k, ox, oy, hit, &press);
         e_End(Panel());
         g_my = savedY;
-        for (int i = 0; i < g_ntxt; i++) {
-            TextCmd* t = &g_txt[i];
-            if (t->center) e_PrintC(FontMgr(), t->font, t->x - g_screenW * 0.5f, t->y, t->col, L"%ls", t->s);
-            else e_PrintL(FontMgr(), t->font, t->x, t->y, t->col, L"%ls", t->s);
-        }
-        g_ntxt = 0;
-        o_PAT(FontMgr(), "Basic");                          // print the texts now (still with the clipping of the window)
+        PrintTexts();                                       // now, still with the clipping of the window
         *(float*)(wnd + W_BOTTOM) = nb + 8;                 // the window grows by our rows
     }
     LeaveCriticalSection(&g_lock);
@@ -694,32 +717,23 @@ static void Frame(void)
     sz++;
     // C3DVECTOR3 can be bigger than 12 bytes -> generous buffer for the return value
     __attribute__((aligned(16))) float mbuf[16] = { 0 }; e_Mouse(Input(), (V3*)mbuf); g_mx = mbuf[0]; g_my = mbuf[1];
-    g_ldown = o_LDown(Input()) ? 1 : 0;
+    g_ldown = g_realL;
     g_lpress = g_ldown && !g_lprev; g_lrel = !g_ldown && g_lprev; g_lprev = g_ldown;
 
     EnterCriticalSection(&g_lock);
     g_ntxt = 0;
     // the topmost visible window under the mouse (or the one being dragged) gets the mouse
-    int top = -1, over = 0;
-    for (int k = g_norder - 1; k >= 0; k--) { Win* w = &g_win[g_order[k]];
-        if (w->used && !w->attached && w->visible && (w->dragging || In(w->x, w->y - 10, w->w, w->h + 14))) { top = g_order[k]; break; } }
-    over = top >= 0;
-    int raise = -1;
-    e_Begin(Panel(), NULL, 0);
+    int top = TopWindow(g_mx, g_my), raise = -1;
     for (int k = 0; k < g_norder; k++) {
         int wi = g_order[k]; Win* w = &g_win[wi]; if (!w->used || !w->visible || w->attached) continue;
+        e_Begin(Panel(), NULL, 0);
         DoWindow(wi, wi == top, &raise);
+        e_End(Panel());
+        PrintTexts();                                       // window by window, or the text of a covered window shines through
     }
-    e_End(Panel());
     if (raise >= 0) OrderTop(raise);
-    for (int i = 0; i < g_ntxt; i++) {
-        TextCmd* t = &g_txt[i];
-        if (t->center) e_PrintC(FontMgr(), t->font, t->x - g_screenW * 0.5f, t->y, t->col, L"%ls", t->s);
-        else e_PrintL(FontMgr(), t->font, t->x, t->y, t->col, L"%ls", t->s);
-    }
     LeaveCriticalSection(&g_lock);
-    o_PAT(FontMgr(), "Basic");
-    InterlockedExchange(&g_mouseOverUs, over);
+    InterlockedExchange(&g_mouseOverUs, top >= 0);
     DoOpenTree();
     if (g_first) { g_first = 0; LOG("first frame drawn (fonts %d usable, mouse %.0f/%.0f)", g_fontsUsable(), g_mx, g_my); }
 }
@@ -772,13 +786,43 @@ void d_PAT(void* fm, char* s)
     }
 }
 
-// block mouse buttons for the game while the mouse is over an own window
-static char d_LPress(void* in)  { return g_mouseOverUs ? 0 : o_LPress(in); }
-static char d_LDown(void* in)   { return g_mouseOverUs ? 0 : o_LDown(in); }
-static char d_RPress(void* in)  { return g_mouseOverUs ? 0 : o_RPress(in); }
-static char d_RDown(void* in)   { return g_mouseOverUs ? 0 : o_RDown(in); }
-static char d_LPressA(void* in) { return g_mouseOverUs ? 0 : o_LPressA(in); }
-static char d_RPressA(void* in) { return g_mouseOverUs ? 0 : o_RPressA(in); }
+// The game mostly reads the mouse buttons straight from its input object (more than 1100 places in the exe), not through
+// GetMouseLeftPress and the like. So the bytes are cleared right after the game has read the mouse (RefreshData).
+// A press belongs to whoever was under the mouse when it began, until the button is released: a window that closes on
+// the press does not hand the rest of the click to the building behind it, and a drag begun in the world goes on.
+static volatile unsigned char* g_overByte;
+static int g_left, g_right;                                 // 0 = up, 1 = held for the game, 2 = held for us
+static void d_Refresh(void* in, void* wnd, void* timer)
+{
+    unsigned char* m = (unsigned char*)in + MOUSE_BYTES;
+    if (in == Input()) { m[0] = (unsigned char)g_realL; m[2] = (unsigned char)g_realR; }   // so that the game sees the change up -> down
+    o_Refresh(in, wnd, timer);
+    if (in != Input()) return;
+    g_realL = m[0] ? 1 : 0; g_realR = m[2] ? 1 : 0;
+    if (!g_ready || !g_drawStarted) return;
+    int over = MouseOverWindow();
+    g_left  = !g_realL ? 0 : g_left  ? g_left  : over ? 2 : 1;
+    g_right = !g_realR ? 0 : g_right ? g_right : over ? 2 : 1;
+    if (g_left == 2)  m[0] = m[1] = 0;
+    if (g_right == 2) m[2] = m[3] = 0;
+    if (g_overByte) *g_overByte = g_left == 2 || g_right == 2 || (over && g_left != 1 && g_right != 1);
+}
+// World+0xFEE = "the mouse is over a window": the game clears it at the start of each frame (exe+337885), its own windows
+// set it, and about 100 places look at it before they outline, pick or place something. We clear it to our state instead.
+#define RVA_OVER_CLEAR 0x337885u
+static void PatchOver(void)
+{
+    static const unsigned char sig[8] = { 0x41,0xC6,0x86,0xEE,0x0F,0,0,0 };                         // mov byte [r14+0FEEh], 0
+    unsigned char* site = g_exe + RVA_OVER_CLEAR; unsigned char* st; DWORD old;
+    if (!H->readablePtr(site, 8) || memcmp(site, sig, 8) || !(st = H->allocNear(site, 64)) || !VirtualProtect(st, 64, PAGE_EXECUTE_READWRITE, &old)) {
+        LOG("mouse over a window: not patched, buildings behind our windows stay outlined"); return; }
+    static const unsigned char c[17] = { 0x50, 0x0F,0xB6,0x05,0x28,0,0,0, 0x41,0x88,0x86,0xEE,0x0F,0,0, 0x58, 0xE9 };   // push rax; movzx eax, [st+30h]; mov [r14+0FEEh], al; pop rax; jmp back
+    memset(st, 0, 64); memcpy(st, c, 17); int d = (int)((site + 8) - (st + 21)); memcpy(st + 17, &d, 4); FlushInstructionCache(GetCurrentProcess(), st, 64);
+    unsigned char j[8] = { 0xE9,0,0,0,0,0x90,0x90,0x90 }; d = (int)(st - (site + 5)); memcpy(j + 1, &d, 4);
+    if (!VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old)) return;
+    memcpy(site, j, 8); VirtualProtect(site, 8, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 8);
+    g_overByte = st + 0x30;
+}
 
 // ---------------------------------------------------------------- plugin
 // ---------------------------------------------------------------- 0.7: university window by role
@@ -880,16 +924,11 @@ __declspec(dllexport) int TsmPluginStart(void)
 
     int ok = 1;
     IAT("?PrintAllTexts@C3D_FONTMANAGER@@QEAAXPEAD@Z", fenster_pat_entry, o_PAT, "fenster frame end");
-    IAT("?GetMouseLeftPress@C3D_INPUT@@QEAA_NXZ", d_LPress, o_LPress, "fenster mouse LPress");
-    IAT("?GetMouseLeftDown@C3D_INPUT@@QEAA_NXZ", d_LDown, o_LDown, "fenster mouse LDown");
-    IAT("?GetMouseRightPress@C3D_INPUT@@QEAA_NXZ", d_RPress, o_RPress, "fenster mouse RPress");
-    IAT("?GetMouseRightDown@C3D_INPUT@@QEAA_NXZ", d_RDown, o_RDown, "fenster mouse RDown");
-    IAT("?GetMouseLeftPressAOff@C3D_INPUT@@QEAA_NXZ", d_LPressA, o_LPressA, "fenster mouse LPressA");
-    IAT("?GetMouseRightPressAOff@C3D_INPUT@@QEAA_NXZ", d_RPressA, o_RPressA, "fenster mouse RPressA");
+    IAT("?RefreshData@C3D_INPUT@@QEAAXPEAUHWND__@@PEAVC3D_TIMER@@@Z", d_Refresh, o_Refresh, "fenster mouse");
     if (!ok) { LOG("hooks failed"); return 1; }
     if (H->configInt("fenster.ini", "fenster", "demo", 0)) DemoInit();
     g_ready = 1;
-    PatchUniWindow();
+    PatchUniWindow(); PatchOver();
     PatchTreeYears();
     e_Coll = (t_Coll)Sym("?Collision@C3D_PANEL2D@@QEAA_NVC3DVECTOR3@@MM@Z"); PatchNeeds(); g_uok = UInstall();
     LOG("ready - service \"%s\" v%u, drawing after exe+%X", FENSTER_SERVICE, FENSTER_VERSION, RVA_LAST_PAT);

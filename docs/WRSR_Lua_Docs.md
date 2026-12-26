@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.3).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.4).
 
 ## Contents
 1. Setup

@@ -9,6 +9,7 @@ New: a small waterworks for the first town, the events of the game under your co
 - free, finished at once, at most 3
 - the building is in the folder `media_soviet`: copy it over `media_soviet` of the game, and `examples/mods/waterworks` to `plugins/lua/mods`
 - own model, nothing taken from the game
+- can be built from the start, no research needed
 - for scripts: `water_supply{ type = ... }`
 
 **Events of the game**
@@ -26,6 +27,10 @@ New: a small waterworks for the first town, the events of the game under your co
 
 **Citizens** (`game_value`)
 - `aging`, `birth_rate`, `life_expectancy`, `escape`
+
+**Own windows** (fenster.dll 1.6)
+- a click on a window no longer selects the building behind it, and that building is no longer outlined
+- the text of a covered window no longer shines through
 
 **Vehicle types**
 - `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all

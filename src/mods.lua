@@ -143,7 +143,7 @@ on_key(SETTINGS_KEY, toggle_window)
 on_load(function()
   local t = part_of("__settings")
   if #MODPAGES > 0 and not t.__told and ui and ui.window then t.__told = true
-    pcall(notify, "Workers & Resources ++", T{ de = "Einstellungen öffnen mit der Taste ", en = "Open the settings with the key " } .. SETTINGS_KEY .. ".") end
+    pcall(notify, T{ de = "Einstellungen der Mods", en = "Mod settings" }, T{ de = "Einstellungen öffnen mit der Taste ", en = "Open the settings with the key " } .. SETTINGS_KEY .. ".") end
 end)
 
 -- ---------------------------------------------------------------- Mods

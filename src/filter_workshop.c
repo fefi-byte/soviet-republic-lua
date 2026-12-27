@@ -2011,9 +2011,12 @@ int scrubber_init(const TsmHost* host)
 {
     H = host; g_exe = host->exeBase;
     {   const char* pd = host->pluginDir ? host->pluginDir : ""; lstrcpynA(g_iniPath, pd, MAX_PATH - 16); lstrcatA(g_iniPath, "\\scrubber.ini");
-        if (GetFileAttributesA(g_iniPath) == INVALID_FILE_ATTRIBUTES) {      // <library>/steamapps/common/<game>/SOVIET64.exe -> steamapps/workshop/content/784150/3856890137
-            char p[MAX_PATH]; if (GetModuleFileNameA((HMODULE)host->exeModule, p, sizeof p)) { for (int i = 0; i < 3; ++i) { char* c = strrchr(p, '\\'); if (c) *c = 0; }
-                if (strlen(p) < MAX_PATH - 80) { strcat(p, "\\workshop\\content\\784150\\3856890137\\plugins\\scrubber.ini"); if (GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES && CopyFileA(p, g_iniPath, TRUE)) H->log(TAG "  settings of Exhaust Filters copied to %s", g_iniPath); } } } }
+        // Exhaust Filters keeps its settings and filter states beside its scrubber.dll, in the workshop item. Taken over once, when we have none yet.
+        static const char* const kFile[4] = { "scrubber.ini", "scrubber_filter.dat", "scrubber_manuell.dat", "scrubber_zuweisung.dat" }; char p[MAX_PATH];
+        if (GetModuleFileNameA((HMODULE)host->exeModule, p, sizeof p)) {      // <library>/steamapps/common/<game>/SOVIET64.exe -> steamapps/workshop/content/784150/3856890137
+            for (int i = 0; i < 3; ++i) { char* c = strrchr(p, '\\'); if (c) *c = 0; }
+            for (int i = 0; i < 4; ++i) { char q[MAX_PATH * 2], z[MAX_PATH * 2]; snprintf(q, sizeof q, "%s\\workshop\\content\\784150\\3856890137\\plugins\\%s", p, kFile[i]); snprintf(z, sizeof z, "%s\\%s", pd, kFile[i]);
+                if (GetFileAttributesA(z) == INVALID_FILE_ATTRIBUTES && CopyFileA(q, z, TRUE)) H->log(TAG "  %s of Exhaust Filters taken over", kFile[i]); } } }
     if (!IniInt("enabled", 1)) return 1;
     s_maxFilter   = ConfigFloat("max_filter", 0.8f);
     s_radius      = ConfigFloat("radius", 300.0f);

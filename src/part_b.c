@@ -1880,7 +1880,7 @@ static void GoodsMissing(const char* path, size_t l)
     static DWORD seenAt; static char seenDir[MAX_PATH * 2]; char dir[MAX_PATH * 2], ini[MAX_PATH * 2], abs[MAX_PATH * 3], list[MAX_PATH * 2], buf[8192], z[8]; wchar_t missingNames[600] = L""; int n = 0;
     snprintf(dir, sizeof dir, "%.*s", (int)(l - 14), path); if (!strcmp(dir, seenDir) && GetTickCount() - seenAt < 10000) return; strcpy(seenDir, dir); seenAt = GetTickCount();   // opened twice per load
     snprintf(ini, sizeof ini, "%s\\tesmioloader.save.ini", dir); if (!GetFullPathNameA(ini, sizeof abs, abs, NULL) || GetFileAttributesA(abs) == INVALID_FILE_ATTRIBUTES) return;
-    if (g_goodsOk) strcpy(list, g_goodsIni); else snprintf(list, sizeof list, "%s\\resources.ini", H->pluginDir);
+    if (g_goodsOk) strcpy(list, g_goodsIni); else snprintf(list, sizeof list, "%s\\resources.ini", g_resDir[0] ? g_resDir : H->pluginDir);
     int an = GetModuleHandleA("resources.dll") != 0; DWORD r = GetPrivateProfileSectionA("resources", buf, sizeof buf, abs); if (!r || r >= sizeof buf - 2) return;
     for (char* p = buf; *p; p += strlen(p) + 1) {
         char w[64]; size_t k = strcspn(p, "="); while (k && p[k - 1] == ' ') --k; if (!k || k >= sizeof w || memchr(p, ',', k)) continue; memcpy(w, p, k); w[k] = 0;
@@ -2125,13 +2125,13 @@ static HMODULE WINAPI LoadLibExBlock(LPCWSTR path_, HANDLE f, DWORD fl)
         return NULL;
     }
     HMODULE m = g_origLoadLibEx(path_, f, fl);
-    if (m && n && !_wcsicmp(n, L"resources.dll")) GoodsHook(m);
+    if (m && n && !_wcsicmp(n, L"resources.dll")) GoodsHook(m, path_);
     return m;
 }
 static void HookLoader(const TsmHost* host)                 // LoadLibraryExW of the loader: block scrubber*.dll, redirect resources.dll
 {
     HMODULE loader = NULL;
-    if (GetModuleHandleA("resources.dll") && g_goodsOk) LOG("resources: resources.dll was loaded before LuaApiWaR.dll - resource_add off");
+    if (GetModuleHandleA("resources.dll") && g_nGoodsFiles) LOG("resources: resources.dll was loaded before LuaApiWaR.dll - resource_add off");
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)host->log, &loader) || !loader
         || !host->patchIat(loader, "KERNEL32.dll", "LoadLibraryExW", (void*)LoadLibExBlock, (void**)&g_origLoadLibEx, "lua plugin loading"))
         LOG("loader not hooked - scrubber.dll is NOT blocked (keep scrubber=0), resource_add off");
@@ -2180,7 +2180,11 @@ __declspec(dllexport) int TsmPluginStart(void)
 }
 __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info)
 {
-    H = host; g_exe = host->exeBase; info->name = "LuaApiWaR"; info->version = VERSION;
+    // host->pluginDir is the folder this DLL lies in - for a subscribed item the folder of the item, which belongs to Steam. Scripts, settings and everything
+    // we write belong into <TesmioLoader>/plugins, so the copy of the host table that all parts use gets that folder.
+    static TsmHost own; static char data[MAX_PATH]; memcpy(&own, host, host->structSize < sizeof own ? host->structSize : sizeof own);
+    H = host; if (host->baseDir && strlen(host->baseDir) < MAX_PATH - 80) { snprintf(data, sizeof data, "%s\\plugins", host->baseDir); CreateDirectoryA(data, 0); if (IsDir(data)) own.pluginDir = data; }
+    host = H = &own; g_exe = host->exeBase; info->name = "LuaApiWaR"; info->version = VERSION;
     if (GetModuleHandleA("lua.dll") && GetProcAddress(GetModuleHandleA("lua.dll"), "TsmPluginInit")) {     // name of this plugin up to 0.9
         LOG("the old lua.dll is still in the plugins folder and running - please delete it. LuaApiWaR.dll (%s) stays off", VERSION); return 1; }
     {   // several workshop items may bring this file - only the first one runs
@@ -2248,7 +2252,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "fopen_s", (void*)h_efopen_s, (void**)&o_efopen_s, "lua save engine fopen_s");
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "_wfopen", (void*)h_ewfopen, (void**)&o_ewfopen, "lua save engine _wfopen");
     }
-    ModsInit(); FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
+    ModsInit(); FixSaveWarning(host); GoodsFind(); HookLoader(host);      // 0.7.1
     LOG("ready: scripts in %s, console %s\\command.lua", g_dir, g_console);
     return 0;
 }

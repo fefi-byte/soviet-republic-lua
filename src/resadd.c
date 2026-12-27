@@ -3,6 +3,7 @@
 // real file plus the entries from resources\*.lua and mods\<mod>\resources\*.lua. The real file is never changed.
 // The loader gets the same version for its warning "resource missing" (section [list]).
 #include "resource_add_lua.h"
+static char g_resDir[MAX_PATH];                                        // folder of resources.dll with resources.ini
 static char g_goodsIni[MAX_PATH * 2]; static int g_nGoodsFiles, g_goodsOk, g_goodsRead;
 static struct { char name[32], picture_[32]; } g_goodsPic[64]; static int g_nGoodsPic;
 static char g_modDir[64][MAX_PATH]; static int g_nModDir;            // mods with their own media_soviet folder
@@ -19,10 +20,12 @@ static void ModDirs(void)
         if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) strcpy(g_modDir[n++], m[i]); }
     g_nModDir = n;
 }
-static void GoodsMerge(void)                                          // once at the start, before resources.dll is loaded
+static char g_goodsNames[64][MAX_PATH];
+static void GoodsFind(void) { ModDirs(); g_nGoodsFiles = GoodsFiles(g_goodsNames, 64); }      // once at the start
+static void GoodsMerge(void)                                          // resources.dll has just been loaded: g_resDir is its folder
 {
-    static char names[64][MAX_PATH]; ModDirs(); int n = g_nGoodsFiles = GoodsFiles(names, 64); if (!n) return;
-    char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\resources.ini", H->pluginDir); char* before_ = ReadAll(p);
+    char (*names)[MAX_PATH] = g_goodsNames; int n = g_nGoodsFiles; if (!n) return;
+    char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\resources.ini", g_resDir); char* before_ = ReadAll(p);
     lua_State* s = luaL_newstate(); if (!s) { free(before_); return; }
     luaL_requiref(s, "_G", luaopen_base, 1); luaL_requiref(s, "table", luaopen_table, 1); luaL_requiref(s, "string", luaopen_string, 1);
     luaL_requiref(s, "math", luaopen_math, 1); luaL_requiref(s, "utf8", luaopen_utf8, 1); lua_settop(s, 0);
@@ -61,13 +64,16 @@ static HANDLE WINAPI GoodsOpen(LPCSTR p, DWORD a, DWORD sh, LPSECURITY_ATTRIBUTE
     if (IsGoodsIni(p) && !(a & GENERIC_WRITE)) { p = g_goodsIni; g_goodsRead = 1; }
     return g_origGoodsOpen(p, a, sh, sa, c, fl, t);
 }
-static void GoodsHook(HMODULE m)                                      // resources.dll has just been loaded, not started yet
+static void GoodsHook(HMODULE m, const wchar_t* path_)                // resources.dll has just been loaded, not started yet
 {
+    WideCharToMultiByte(CP_ACP, 0, path_, -1, g_resDir, sizeof g_resDir, 0, 0); g_resDir[sizeof g_resDir - 1] = 0; CutLast(g_resDir);
+    if (!g_resDir[0]) snprintf(g_resDir, sizeof g_resDir, "%s", H->pluginDir);
+    GoodsMerge();
     if (g_goodsOk && !H->patchIat(m, "KERNEL32.dll", "CreateFileA", (void*)GoodsOpen, (void**)&g_origGoodsOpen, "lua resources.ini")) LOG("resources: resources.dll reads its file differently - resource_add off");
 }
 static void GoodsCheck(void)                                          // all plugins are loaded
 {
-    if (g_nGoodsFiles && g_goodsOk && !g_goodsRead) LOG("resources: resources.dll is not running (tesmioloader.ini: [plugins] resources=1) - goods from resource_add are missing");
+    if (g_nGoodsFiles && !g_goodsRead) LOG("resources: resources.dll is not running (tesmioloader.ini: [plugins] resources=1) - goods from resource_add are missing");
 }
 // file the game does not find: from mods\<mod>\media_soviet\..., otherwise for new goods the picture of another good
 static const char* ModFile(const char* p, char* buf, size_t n)

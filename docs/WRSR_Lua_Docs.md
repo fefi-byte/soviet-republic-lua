@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.12.1).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.12.2).
 
 ## Contents
 1. Setup
@@ -31,6 +31,8 @@ Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoa
 | `plugins/lua/console/` | live console (section 8) |
 
 Messages and errors go to `tesmioloader.log`, prefix `lua`.
+
+`plugins/lua` is always the one in the folder of the TesmioLoader, also when the plugin itself comes from a workshop item.
 
 **Coming from 0.9 or older:** `lua.dll` is now `LuaApiWaR.dll`, `fenster.dll` is now `window.dll`. Delete the two old files; as long as they are there, they run and the new ones stay off. The folder `plugins/lua`, scripts and saves stay as they are.
 

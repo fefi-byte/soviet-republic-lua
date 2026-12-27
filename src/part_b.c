@@ -1119,12 +1119,12 @@ static char* ReadAll(const char* p)
     if (t && ReadFile(f, t, n, &r, NULL) && r == n) t[r] = 0; else { free(t); t = 0; }
     CloseHandle(f); return t;
 }
-static int ModList(char names[][MAX_PATH], int max);
+#include "buildings.c"
 // 0.9.2: a mod may bring a whole research.ini of its own: mods\\<mod>\\media_soviet\\research\\research.ini (the first one counts)
 static int ModResearchIni(char* out, size_t n)
 {
     static char m[64][MAX_PATH]; int k = ModList(m, 64);
-    for (int i = 0; i < k; ++i) { snprintf(out, n, "%s\\mods\\%s\\media_soviet\\research\\research.ini", g_dir, m[i]); if (GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES) return 1; }
+    for (int i = 0; i < k; ++i) { snprintf(out, n, "%s\\mods\\%s\\media_soviet\\research\\research.ini", ModBase(m[i]), m[i]); if (GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES) return 1; }
     return 0;
 }
 static char* ReadResearchIni(void)
@@ -1136,25 +1136,10 @@ static char* ReadResearchIni(void)
 }
 static int FindInto(const char* rel, char names[][MAX_PATH], int n, int max)      // rel\*.lua, names relative to g_dir
 {
-    char pat[MAX_PATH * 2]; snprintf(pat, sizeof pat, "%s\\%s\\*.lua", g_dir, rel); int a = n;
+    char pat[MAX_PATH * 2]; LuaPath(pat, sizeof pat - 8, rel); strcat(pat, "\\*.lua"); int a = n;
     WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
     if (h != INVALID_HANDLE_VALUE) { do { if (n < max && !(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { snprintf(names[n], MAX_PATH, "%s\\%s", rel, fd.cFileName); ++n; } } while (FindNextFileA(h, &fd)); FindClose(h); }
     qsort(names[a], n - a, MAX_PATH, (int(*)(const void*, const void*))_stricmp); return n;
-}
-// 0.6.0: mods = folders below plugins/lua/mods with a main.lua; names of letters, digits, _ and -; a leading _ switches a mod off
-static int g_modReport;
-static int ModList(char names[][MAX_PATH], int max)
-{
-    char pat[MAX_PATH * 2]; snprintf(pat, sizeof pat, "%s\\mods\\*", g_dir); int n = 0;
-    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd); if (h == INVALID_HANDLE_VALUE) return 0;
-    do {
-        const char* f = fd.cFileName; if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || f[0] == '.' || f[0] == '_' || n >= max) continue;
-        int ok = strlen(f) < 48; for (const char* c = f; *c; ++c) if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '-')) ok = 0;
-        if (!ok) { if (g_modReport) LOG("mods/%s: folder name may only contain letters, digits, _ and - (max. 47) - skipped", f); continue; }
-        snprintf(pat, sizeof pat, "%s\\mods\\%s\\main.lua", g_dir, f); if (GetFileAttributesA(pat) == INVALID_FILE_ATTRIBUTES) continue;
-        strcpy(names[n++], f);
-    } while (FindNextFileA(h, &fd));
-    FindClose(h); qsort(names, n, MAX_PATH, (int(*)(const void*, const void*))_stricmp); return n;
 }
 static int ResearchFiles(char names[][MAX_PATH], int max)     // research\*.lua and mods\<mod>\research\*.lua
 {
@@ -1166,7 +1151,7 @@ static int ResearchFiles(char names[][MAX_PATH], int max)     // research\*.lua 
 static int l_mod_load(lua_State* s)
 {
     const char* rel = luaL_checkstring(s, 1); char p[MAX_PATH * 2]; if (strstr(rel, "..")) return luaL_error(s, "bad path");
-    snprintf(p, sizeof p, "%s\\%s", g_dir, rel);
+    LuaPath(p, sizeof p, rel);
     if (luaL_loadfilex(s, p, "t") != LUA_OK) { lua_pushnil(s); lua_insert(s, -2); return 2; }
     lua_pushvalue(s, 2); if (!lua_setupvalue(s, -2, 1)) lua_pop(s, 1);
     return 1;
@@ -1213,7 +1198,7 @@ static int ResearchMerge(char* out, size_t nout)
     lua_pushboolean(s, 0); lua_setglobal(s, "WR_LIVE"); lua_pushstring(s, VERSION); lua_setglobal(s, "WRSR_LUA_VERSION");
     if (luaL_loadbufferx(s, (const char*)kResearchAdd, sizeof kResearchAdd, "=research_add", "t") == LUA_OK && DefRun(s, "research_add", 0)) {
         for (int i = 0; i < n; ++i) {
-            char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\%s", g_dir, names[i]);
+            char p[MAX_PATH * 2]; LuaPath(p, sizeof p, names[i]);
             if (luaL_loadfilex(s, p, "t") != LUA_OK) { LOG("%s: %s", names[i], lua_tostring(s, -1)); lua_pop(s, 1); continue; }
             DefRun(s, names[i], 0); lua_settop(s, 0);
         }
@@ -1246,7 +1231,7 @@ static const char* ResRedirect(const char* p, const char* m, char* buf, size_t n
 {
     if (!p || !m || m[0] != 'r') return p;
     size_t l = strlen(p); if (l < 13 || l > n - 64) return p;
-    if (EndsPath(p, "research/research.ini")) { if (ResearchMerge(buf, n)) return buf; if (!ModResearchIni(buf, n)) return p; LOG("research.ini of a mod is used: %s", buf + strlen(g_dir) + 1); return buf; }
+    if (EndsPath(p, "research/research.ini")) { if (ResearchMerge(buf, n)) return buf; if (!ModResearchIni(buf, n)) return p; LOG("research.ini of a mod is used: %s", buf); return buf; }
     if (!g_nResPic || _stricmp(p + l - 4, ".png")) return p;
     const char* s = p + l; while (s > p && s[-1] != '/' && s[-1] != '\\') --s;
     if (s - p < 9 || _strnicmp(s - 9, "research", 8)) return p;
@@ -1261,7 +1246,7 @@ static int UiLayoutOk(void);      // ui.c
 static void RunDefs(char names[][MAX_PATH], int n, const char* was)
 {
     for (int i = 0; i < n; ++i) {
-        char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\%s", g_dir, names[i]);
+        char p[MAX_PATH * 2]; LuaPath(p, sizeof p, names[i]);
         if (luaL_loadfilex(L, p, "t") != LUA_OK) { lua_pop(L, 1); continue; }      // the error is already in the log from the first pass
         if (!strncmp(names[i], "mods\\", 5)) {
             char m[64]; snprintf(m, sizeof m, "%.*s", (int)strcspn(names[i] + 5, "\\"), names[i] + 5);
@@ -1289,7 +1274,7 @@ static void RunScripts(void)
     if (h != INVALID_HANDLE_VALUE) { do { if (n < 128) strcpy(names[n++], fd.cFileName); } while (FindNextFileA(h, &fd)); FindClose(h); }
     qsort(names, n, MAX_PATH, (int(*)(const void*, const void*))_stricmp);
     for (int i = 0; i < n; ++i) {
-        char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\%s", g_dir, names[i]);
+        char p[MAX_PATH * 2]; LuaPath(p, sizeof p, names[i]);
         if (luaL_loadfilex(L, p, "t") != LUA_OK) { LOG("error in %s: %s", names[i], lua_tostring(L, -1)); lua_pop(L, 1); continue; }
         if (Call(L, 0, 0, names[i])) LOG("script loaded: %s", names[i]);
     }
@@ -2193,6 +2178,10 @@ __declspec(dllexport) int TsmPluginStart(void)
 __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info)
 {
     H = host; g_exe = host->exeBase; info->name = "lua"; info->version = VERSION;
+    {   // several workshop items may bring this file - only the first one runs
+        char n[64]; snprintf(n, sizeof n, "Local\\wrsr-lua-%lu", (unsigned long)GetCurrentProcessId());
+        if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another lua.dll is already running - this one (%s) stays off", VERSION); return 1; }
+    }
     InitializeCriticalSection(&g_L); QueryPerformanceFrequency(&g_freq);
     g_limitMs = host->configInt("lua.ini", "lua", "time_limit_ms", 200);
     snprintf(g_dir, sizeof g_dir, "%s\\lua", host->pluginDir); CreateDirectoryA(g_dir, 0);
@@ -2268,7 +2257,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "fopen_s", (void*)h_efopen_s, (void**)&o_efopen_s, "lua save engine fopen_s");
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "_wfopen", (void*)h_ewfopen, (void**)&o_ewfopen, "lua save engine _wfopen");
     }
-    FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
+    ModsInit(); FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
     LOG("ready: scripts in %s, console %s\\command.lua", g_dir, g_console);
     return 0;
 }

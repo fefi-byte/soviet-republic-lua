@@ -898,6 +898,10 @@ __declspec(dllexport) unsigned TsmPluginApiVersion(void) { return TSM_API_VERSIO
 __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info)
 {
     H = host; g_exe = host->exeBase; info->name = "fenster"; info->version = VERSION;
+    {   // several workshop items may bring this file - only the first one runs
+        char n[64]; snprintf(n, sizeof n, "Local\\wrsr-fenster-%lu", (unsigned long)GetCurrentProcessId());
+        if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another fenster.dll is already running - this one (%s) stays off", VERSION); return 1; }
+    }
     InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_fontLock);
     H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older lua.dll
     return 0;

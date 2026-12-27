@@ -15,7 +15,7 @@ static int GoodsFiles(char names[][MAX_PATH], int max)
 static void ModDirs(void)
 {
     static char m[64][MAX_PATH]; int k = ModList(m, 64), n = 0; char p[MAX_PATH * 2];
-    for (int i = 0; i < k; ++i) { snprintf(p, sizeof p, "%s\\mods\\%s\\media_soviet", g_dir, m[i]); DWORD a = GetFileAttributesA(p);
+    for (int i = 0; i < k; ++i) { snprintf(p, sizeof p, "%s\\mods\\%s\\media_soviet", ModBase(m[i]), m[i]); DWORD a = GetFileAttributesA(p);
         if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) strcpy(g_modDir[n++], m[i]); }
     g_nModDir = n;
 }
@@ -32,7 +32,7 @@ static void GoodsMerge(void)                                          // once at
     if (luaL_loadbufferx(s, (const char*)kResourceAdd, sizeof kResourceAdd, "=resource_add", "t") != LUA_OK) LOG("resource_add: %s", lua_tostring(s, -1));
     else if (DefRun(s, "resource_add", 0)) {
         for (int i = 0; i < n; ++i) {
-            snprintf(p, sizeof p, "%s\\%s", g_dir, names[i]);
+            LuaPath(p, sizeof p, names[i]);
             if (luaL_loadfilex(s, p, "t") != LUA_OK) { LOG("%s: %s", names[i], lua_tostring(s, -1)); lua_pop(s, 1); continue; }
             DefRun(s, names[i], 0); lua_settop(s, 0);
         }
@@ -76,7 +76,7 @@ static const char* ModFile(const char* p, char* buf, size_t n)
     for (const char* c = p; *c; ++c) if (!_strnicmp(c, "media_soviet", 12) && (c[12] == '/' || c[12] == '\\')) r = c + 13;
     if (!r || strstr(r, "..")) return 0; const char* e = strrchr(r, '.');
     if (!e || (_stricmp(e, ".png") && _stricmp(e, ".dds") && _stricmp(e, ".nmf") && _stricmp(e, ".mtl"))) return 0;
-    for (int i = 0; i < g_nModDir; ++i) { snprintf(buf, n, "%s\\mods\\%s\\media_soviet\\%s", g_dir, g_modDir[i], r); if (GetFileAttributesA(buf) != INVALID_FILE_ATTRIBUTES) return buf; }
+    for (int i = 0; i < g_nModDir; ++i) { snprintf(buf, n, "%s\\mods\\%s\\media_soviet\\%s", ModBase(g_modDir[i]), g_modDir[i], r); if (GetFileAttributesA(buf) != INVALID_FILE_ATTRIBUTES) return buf; }
     if (!_strnicmp(r, "resources", 9) && (r[9] == '/' || r[9] == '\\') && !_stricmp(e, ".png"))
         for (int i = 0; i < g_nGoodsPic; ++i) { size_t k = strlen(g_goodsPic[i].name);
             if ((size_t)(e - r - 10) == k && !_strnicmp(r + 10, g_goodsPic[i].name, k)) { snprintf(buf, n, "%.*sresources/%s.png", (int)(r - p), p, g_goodsPic[i].picture_); return buf; } }

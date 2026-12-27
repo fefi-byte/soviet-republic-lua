@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.6).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.7).
 
 ## Contents
 1. Setup
@@ -77,6 +77,7 @@ plugins/lua/mods/my_mod/anything.lua      more files, loaded with include("anyth
 plugins/lua/mods/my_mod/research/*.lua    own researches (section 5.1)
 plugins/lua/mods/my_mod/resources/*.lua   own goods (section 5.3, 0.7.1)
 plugins/lua/mods/my_mod/media_soviet/...  own pictures and models (.png .dds .nmf .mtl), used when the game does not find the file (0.7.1)
+plugins/lua/mods/my_mod/media_soviet/workshop_wip/<number>/   own buildings (0.9.7, see below)
 plugins/lua/mods/my_mod/media_soviet/research/research.ini   a whole research tree of your own instead of that of the game (0.9.2; only one mod)
 ```
 
@@ -85,6 +86,30 @@ plugins/lua/mods/my_mod/media_soviet/research/research.ini   a whole research tr
 - `include("file")` runs another file of the mod once and returns what it returns. `MOD` is the folder name, `log` and `print` add it to the line.
 - What `main.lua` returns is available to later mods as `mods.my_mod` (mods run in alphabetical order).
 - Saving a file reloads all scripts after about a second. New researches appear when a save is loaded.
+
+**Buildings in the mod folder (0.9.7)**
+
+`mods/my_mod/media_soviet/workshop_wip/<number>/` is a building item as the game knows it: `workshopconfig.ini` with `$ITEM_ID <number>` and one `$OBJECT_BUILDING` line per building, and a folder for each building. When the game starts, lua.dll copies it to `media_soviet/workshop_wip/<number>/` of the game, later only what has changed. Nobody has to copy anything by hand.
+
+- Take a number that no workshop item can have, for example one starting with 91. It is part of the building's name in saves (`<number>/<folder>`): never change it afterwards.
+- The copy contains the file `_lua_mod.txt`. A folder of the same number without it is left alone, unless its `workshopconfig.ini` is the same (an older copy put there by hand); then it is replaced.
+- When the mod is gone or switched off, the folder is moved to `media_soviet/workshop_wip_off`. Nothing is deleted. The game removes the buildings from a save when it is loaded without them.
+- New or changed buildings need a restart of the game. `lua.ini`: `[lua] copy_buildings = 0` switches the copying off.
+
+**Mods in the Steam workshop (0.9.7)**
+
+A workshop item with the folder `plugins/lua/mods/my_mod/` is found as soon as it is subscribed: scripts, researches, goods, pictures and buildings. It can be of the type `WORKSHOP_ITEMTYPE_SCRIPT`:
+
+```
+<item>/workshopconfig.ini, previewimage.png
+<item>/plugins/lua.dll, fenster.dll                 (or name the item that has them as a required item)
+<item>/plugins/lua/mods/my_mod/main.lua ...
+```
+
+- A mod of the same name in `tesmioloader/plugins/lua/mods` goes first; that is how you work on a mod you have also published.
+- Players switch a single mod off in `plugins/lua.ini`: `[mods]`, `my_mod = 0`.
+- If several items bring `lua.dll` or `fenster.dll`, only the first one runs.
+- The TesmioLoader itself still has to be installed and started by its launcher.
 
 **Settings window (key F8, `lua.ini`: `[lua] settings_key=F8`)**
 

@@ -336,7 +336,7 @@ static void UiPoll(void)
 // ---------------------------------------------------------------- reload when scripts change
 static unsigned long long StampDir(const char* rel, unsigned long long s)
 {
-    char pat[MAX_PATH * 2]; WIN32_FIND_DATAA fd; snprintf(pat, sizeof pat, "%s\\%s*.lua", g_dir, rel);
+    char pat[MAX_PATH * 2]; WIN32_FIND_DATAA fd; LuaPath(pat, sizeof pat - 8, rel); strcat(pat, "*.lua");
     HANDLE h = FindFirstFileA(pat, &fd); if (h == INVALID_HANDLE_VALUE) return s;
     do { s = s * 1099511628211ull ^ (((unsigned long long)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime) ^ ((unsigned long long)fd.nFileSizeLow << 20);
          for (const char* c = fd.cFileName; *c; ++c) s = s * 31 + (unsigned char)*c; } while (FindNextFileA(h, &fd));

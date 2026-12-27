@@ -33,8 +33,9 @@ New: a small waterworks for the first town, the events of the game under your co
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through
 
-**Fixed**
-- `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save
+**Mods with buildings, mods from the Steam workshop**
+- a mod folder may contain its buildings (`media_soviet/workshop_wip/<number>/`), nothing has to be copied by hand any more
+- mods in subscribed workshop items (`<item>/plugins/lua/mods/<mod>/`) are found
 
 **Vehicle types**
 - `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all
@@ -44,6 +45,7 @@ New: a small waterworks for the first town, the events of the game under your co
 - a mod folder may contain a complete `research.ini` (`media_soviet/research/`), so a mod with its own tree can be removed by deleting one folder
 
 **Fixed**
+- `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save
 - buildings that are finished at once (without `$COST_`) had no power, heat and water until the save was loaded again; this is a bug of the game and affects such buildings of other mods too
 
 **Known limits**

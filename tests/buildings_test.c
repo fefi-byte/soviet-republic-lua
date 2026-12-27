@@ -52,5 +52,9 @@ int main(int c, char** v)
     Run(); Check("mod on again", Has("game\\workshop_wip\\92\\mill\\building.ini", "two, new"));
     Put("content\\92\\workshopconfig.ini", "real item"); Run(); Check("real workshop item goes first", !Has("game\\workshop_wip\\92\\workshopconfig.ini", 0) && strstr(g_log, "is subscribed")); Remove("content\\92");
     Run(); Remove("content\\111"); Run(); Check("item unsubscribed", !Has("game\\workshop_wip\\92\\workshopconfig.ini", 0) && Has("game\\workshop_wip\\91\\house\\building.ini", "one") && Has("game\\workshop_wip\\93\\a\\building.ini", "keep"));
+    #define F "game\\workshop_wip\\3856890137\\"
+    Put(F "von-lua-dll.txt", ""); Put(F "filterwerkstatt\\building.ini", "x"); g_log[0] = 0; OldFilterCopy(wip, content); Check("old filter workshop kept without the subscription", Has(F "filterwerkstatt\\building.ini", "x"));
+    Put("content\\3856890137\\filterwerkstatt\\building.ini", "x"); OldFilterCopy(wip, content); Check("... and moved away with it", !Has(F "filterwerkstatt\\building.ini", 0));
+    Put(F "filterwerkstatt\\building.ini", "own"); OldFilterCopy(wip, content); Check("folder without mark untouched", Has(F "filterwerkstatt\\building.ini", "own"));
     puts(bad ? "FAILED" : "all passed"); return bad != 0;
 }

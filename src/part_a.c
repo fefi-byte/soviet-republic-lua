@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.10.0"
+#define VERSION "0.11.0"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -917,8 +917,7 @@ typedef wchar_t* (*t_GetString)(void* lang, int id); static t_GetString g_origGS
 unsigned long long g_luaR14, g_luaRdi, g_luaRbx, g_luaRsi, g_luaR15;
 wchar_t* LuaGsDetour(void* lang, int id);
 // save the caller's non-volatile registers: in window functions they often hold the building
-extern unsigned long long scr_callerR13;   // plain.c: building of the window in r13
-static unsigned long long* g_svcR13;          // the same for the plugin with the service vehicles
+extern unsigned long long scr_callerR13;   // filter_workshop.c: building of the window in r13
 __attribute__((naked)) static void LuaGsStub(void) { __asm__ volatile("movq %r13, scr_callerR13(%rip)\n" "movq %r14, g_luaR14(%rip)\n" "movq %rdi, g_luaRdi(%rip)\n"
     "movq %rbx, g_luaRbx(%rip)\n" "movq %rsi, g_luaRsi(%rip)\n" "movq %r15, g_luaR15(%rip)\n" "jmp LuaGsDetour\n"); }
 static wchar_t* ReplLookup(int id, wchar_t* r);   // ui.c: text replacements from Lua
@@ -926,7 +925,7 @@ static wchar_t g_statusBuf[8][160]; static int g_statusSlot;
 static void* volatile g_lang;                 // 0.5.3: the game's language object (for game_text)
 wchar_t* LuaGsDetour(void* lang, int id)
 {
-    g_lang = lang; if (g_svcR13) *g_svcR13 = scr_callerR13;
+    g_lang = lang;
     unsigned char* b = (unsigned char*)g_luaR14;
     wchar_t* r = g_origGS(lang, id);
     r = ReplLookup(id, r);

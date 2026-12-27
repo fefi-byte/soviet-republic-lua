@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.10.0).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.11.0).
 
 ## Contents
 1. Setup
@@ -648,7 +648,7 @@ New in 0.9.1, tested the same way: compressed saves, switching between saves and
 
 New in 0.9.2, measured in the running game with 14,500 citizens (factor 1 against others): events started, stopped, changed, refused, saved and loaded, messages, no events in 49 days with frequency 0; food, meat and alcohol leaving the shops, wear of clothes, electricity and water at home, electricity of other buildings, heat produced in winter, fuel, wear and speed of vehicles (all and single types), aging, births, life expectancy. Not tested: events of campaign scripts, trains, ships and aircraft on their own.
 
-The plugin Exhaust Filters (`scrubber.dll` 1.17.0) works next to this one, but not together with goods of your own: `resources.dll` of the TesmioLoader then uses the same place in the game, and Exhaust Filters does not start.
+The mod Exhaust Filters works together with this plugin, also with goods of your own: see 10.1.
 
 ## 11. Examples
 
@@ -677,6 +677,27 @@ To try one, copy it from `examples` to `plugins/lua` (a mod to `plugins/lua/mods
 ## 12. Reference: building kinds (`kind`)
 
 Identified so far: 2 residential · 3 shop · 4 school · 5 storage · 6 factory · 7 oil well · 10 kindergarten · 12 construction office · 17 power plant · 19 transformer · 20 customs · 22 culture · 23 pub · 24 sport · 25 hospital · 26 fire station · 27 university / party HQ · 34 gas station · 49 technical services · 73 police · 75 court · 76 prison · 77 secret police · 90–98 water/sewage.
+
+---
+
+### 10.1 Service vehicles (`service_*`, 0.11.0)
+
+A service building sends a van with workers to other buildings. The van is real, the effect is up to the script. The building is a repair office (kind 108); take `building.ini` of a repair office of the game as a model.
+
+```lua
+service_register("/tool_service")                       -- all repair offices whose type name ends like this; no ordinary repairs any more
+local id, why = service_job{ office = b, target = factory, res = { steel = 0.2 }, workers = 2 }
+if not id then log(why) end                             -- "no service vehicle yet", "already running", "not a service building" ...
+service_state(id)                                       -- "running", "done", "lost" or nil
+service_running(b)                                      -- number of running jobs of this office
+```
+
+- A van drives to the target and works there for about one day. `done` = it was there and has worked.
+- The vans do not load such small amounts: the script books the material with `take` when the job begins and gives it back with `put` if the job is lost.
+- Jobs are not saved. After loading the script starts them again; keep your own state in `data`.
+- `b.work_area` is the range of the office in metres, set by the player in its window.
+
+**Exhaust Filters:** when this mod (workshop item 3856890137) is subscribed, the Lua API controls its filter workshop and does not let `scrubber.dll` load. Building, settings (`scrubber.ini`) and filter states stay the same.
 
 ---
 

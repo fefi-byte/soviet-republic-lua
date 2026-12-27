@@ -126,11 +126,19 @@ static void BuildingsSync(const char* wip, const char* content)       // wip = <
     } while (FindNextFileA(h, &fd));
     FindClose(h); for (int i = 0; i < g; ++i) MoveOff(wip, gone[i]);
 }
+// Up to 0.9 lua.dll wrote the building of Exhaust Filters into the game itself (mark von-lua-dll.txt). With the subscription it would be there twice.
+static void OldFilterCopy(const char* wip, const char* content)
+{
+    char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\3856890137\\von-lua-dll.txt", wip); if (!IsFile(p)) return;
+    snprintf(p, sizeof p, "%s\\3856890137\\filterwerkstatt\\building.ini", content);
+    if (IsFile(p)) { LOG("Exhaust Filters is subscribed - the copy of its building made by an older lua.dll is moved away"); MoveOff(wip, "3856890137"); }
+    else LOG("the filter workshop is still a copy made by an older lua.dll - please subscribe to Exhaust Filters (3856890137), it will not be updated any more");
+}
 static void ModsInit(void)                                            // once, before the game reads its workshop items
 {
     char e[MAX_PATH], c[MAX_PATH * 2], w[MAX_PATH * 2]; if (!GetModuleFileNameA((HMODULE)H->exeModule, e, sizeof e)) return; CutLast(e);
     snprintf(w, sizeof w, "%s\\media_soviet\\workshop_wip", e);
     CutLast(e); CutLast(e); snprintf(c, sizeof c, "%s\\workshop\\content\\784150", e);      // ...\steamapps\common\<game>
     if (LuaIni("lua", "workshop_mods", 1)) { ItemsScan(c); for (int i = 0; i < g_nItem; ++i) LOG("workshop item with mods: %s", g_item[i]); }
-    if (LuaIni("lua", "copy_buildings", 1)) BuildingsSync(w, c);
+    if (LuaIni("lua", "copy_buildings", 1)) { BuildingsSync(w, c); OldFilterCopy(w, c); }
 }

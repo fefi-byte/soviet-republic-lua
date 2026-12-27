@@ -2070,6 +2070,7 @@ static void TickDetour(void* world)
 extern int scr_research_on; extern const unsigned scr_rva_researchload;
 extern const unsigned char* scr_research_sig(size_t* n);
 extern void scrubber_research_loaded(void); extern int scr_research_unlock(const char* res, const char* suffix);
+extern void scrubber_host(const TsmHost* h);
 #include "plain.c"
 static void (*g_origResLoad)(void);
 static void WrUnlocks(void)
@@ -2111,7 +2112,7 @@ static HMODULE WINAPI LoadLibExBlock(LPCWSTR path_, HANDLE f, DWORD fl)
     const wchar_t* n = path_;
     for (const wchar_t* c = path_; c && *c; ++c) if (*c == L'\\' || *c == L'/') n = c + 1;
     if (n && g_blockScrubber && IsScrubberName(n)) {
-        LOG("%ls not loaded - its filter workshop is part of the plugin with the service vehicles", path_);
+        LOG("Exhaust Filters: %ls is not needed, the Lua API controls the workshop", path_);
         SetLastError(ERROR_ACCESS_DENIED);
         return NULL;
     }
@@ -2221,6 +2222,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
             LOG("customs price list not hooked - customs_only only acts on the storages");
     }
     {
+        scrubber_host(host); ServicesStart();         // before our own GetString redirection, which has to lie outside
         size_t ns; const unsigned char* sig = scr_research_sig(&ns);
         if (!host->installInlineHook(g_exe + scr_rva_researchload, (void*)ResLoadDetour, (void**)&g_origResLoad, sig, ns, "lua research load"))
             LOG("research loader not hooked - no building unlocks from research.ini");
@@ -2236,7 +2238,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "fopen_s", (void*)h_efopen_s, (void**)&o_efopen_s, "lua save engine fopen_s");
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "_wfopen", (void*)h_ewfopen, (void**)&o_ewfopen, "lua save engine _wfopen");
     }
-    ServicesFind(); ModsInit(); FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
+    ModsInit(); FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
     LOG("ready: scripts in %s, console %s\\command.lua", g_dir, g_console);
     return 0;
 }

@@ -48,7 +48,11 @@ New: a small waterworks for the first town, the events of the game under your co
 
 **For authors**
 - `api_version("0.10")` asks for the version of the plugin
+- service vehicles (`service_register`, `service_job` ...): own service buildings whose vans drive to other buildings
 - `window.dll` can be used by other plugins without Lua: `docs/window.md`
+
+**Exhaust Filters** (workshop item 3856890137)
+- the Lua API takes over the control of its filter workshop; it now also works together with goods of your own
 
 **Fixed**
 - `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save
@@ -56,7 +60,5 @@ New: a small waterworks for the first town, the events of the game under your co
 
 **Known limits**
 - only game version 1.2.0.9; on any other version the plugin stays off
-- service vehicles (`service_*`) belong to the mod W&R++ and are not included
 - a save made with goods of your own needs these goods from then on; the plugin warns before the game would crash
-- Exhaust Filters 1.17.0 does not start when scripts add goods of their own (`resources.dll` uses the same place in the game)
 - make a copy of your saves before you try new scripts

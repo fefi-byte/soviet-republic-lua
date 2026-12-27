@@ -13,6 +13,7 @@ d = open(sys.argv[1], "rb").read(); open(sys.argv[2], "w").write(f"// generated 
 P
 done
 mkdir -p src/obj; for f in src/lua/*.c; do o=src/obj/$(basename "$f" .c).o; [ "$o" -nt "$f" ] || $CC -c "$f" -o "$o"; done
+$CC -c src/filter_workshop.c -o src/obj/filter_workshop.o      # service vehicles, control of the mod Exhaust Filters
 $CC -shared -Iwindow -o "$TARGET/LuaApiWaR.dll" src/wrsrlua.c src/obj/*.o -lkernel32 -luser32
 $CC -shared -o "$TARGET/window.dll" window/window.c -lkernel32
 rm -f "$TARGET"/*.lib "$TARGET"/*.pdb; ls -la "$TARGET"/*.dll

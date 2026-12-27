@@ -83,7 +83,7 @@ python3 tools/furniture_buildings.py "<game folder>" "<game folder>/media_soviet
 
 ## Difference to the LuaApiWaR.dll of W&R++
 
-The same core. Without the compile switch `WRPP` the filter workshop is left out, and so are the service vehicles (`service_*`): the functions exist, but report that they are part of W&R++.
+W&R++ is a set of mods for this plugin. Service vehicles (`service_*`) and the control of the mod Exhaust Filters are part of the plugin (`src/filter_workshop.c`).
 
 ## Licence
 

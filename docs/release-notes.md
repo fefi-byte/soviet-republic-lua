@@ -33,6 +33,9 @@ New: a small waterworks for the first town, the events of the game under your co
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through
 
+**Fixed**
+- `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save
+
 **Vehicle types**
 - `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all
 - `vehicle_types()` lists all types with their data

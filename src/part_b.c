@@ -1993,7 +1993,15 @@ static void Expire(void)
         LOG("rule %d (%s) expired", g_rules[i].id, g_rules[i].source); g_rules[i].used = 0; hit = 1; }
     if (hit) Invalidate();
 }
-static unsigned char* g_site[1024]; static int g_nSite; static int g_siteScanPending;   // construction sites waiting to finish
+static unsigned char* g_site[1024]; static unsigned char g_siteNew[1024]; static int g_nSite;   // construction sites waiting to finish
+// 0.9.6: a building just placed has phase -1 (= finished) and progress 0 until the game works on it for the first time - while the game is paused
+// that takes until it goes on. So a new building counts as finished only by its progress (exactly 1), and as a site once it has a phase.
+static void SiteAdd(unsigned char* b, int fresh)
+{
+    for (int i = 0; i < g_nSite; ++i) if (g_site[i] == b) return;
+    if (g_nSite < 1024) { g_site[g_nSite] = b; g_siteNew[g_nSite++] = (unsigned char)fresh; }
+}
+static void SiteDrop(int i) { --g_nSite; g_site[i] = g_site[g_nSite]; g_siteNew[i] = g_siteNew[g_nSite]; }
 // 0.9.2: buildings that are finished at once (no $COST_) stay without power, heat and water until the save is loaded again: only the end of a construction
 // (exe+0x1BA240) and loading enter a building into the lists of the substations around it. This does it for them; the functions skip what is in a list already.
 static void LinkFinished(unsigned char* b)
@@ -2022,11 +2030,9 @@ static void TickDetour(void* world)
         if (g_loadDir[0]) LoadFrom(g_loadDir);
         RunScripts();
         g_lastDay = *(int*)(w + W_DAY); g_lastYear = *(int*)(w + W_YEAR); g_lastMonth = MonthOf(g_lastDay);
-        // 0.3.2: construction sites that are already in the save are not tracked: after loading,
-        // the copy of the name (+0x4) of many FINISHED buildings is empty for days - they counted as construction sites and
-        // caused ~90 false on_building_built. Only construction sites that appear later
-        // are tracked (on_construction_started -> on_building_built).
-        g_nSite = 0; g_siteScanPending = 0;
+        // 0.9.6: construction sites that are already in the save are tracked too (on_building_built when they are finished)
+        g_nSite = 0;
+        for (int i = 0; i < g_nsorted; ++i) { unsigned char* t = TypeOf(g_sorted[i]); if (t && TName(t)[0] && UnderConstruction(g_sorted[i])) SiteAdd(g_sorted[i], 0); }
         Fire("load", 0, 0);
         free(g_needFile.d); g_needFile.d = 0; g_needFile.n = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;      // later the positions no longer match
         g_loadDir[0] = 0; g_nNew = 0;
@@ -2043,18 +2049,16 @@ static void TickDetour(void* world)
             for (int i = 0; i < g_nDone; ++i) if (rl && g_doneQ[i] < nr) Fire("research_done", PushResearchArg, rl + g_doneQ[i] * RS_STRIDE);
             g_nDone = 0; }
         // new objects: roads and other typeless pieces are skipped; a construction site fires
-        // construction_started now and building_built once its build state drops to 0
+        // construction_started and, once it is finished, building_built
         if (g_nNew) {
             for (int i = 0; i < g_nNew; ++i) { unsigned char* nb = g_newB[i]; unsigned char* t = TypeOf(nb);
-                if (!IsBuilding(nb) || !t || !TName(t)[0] || !rd(nb + B_CONSTPHASE, 4)) continue;
-                if (UnderConstruction(nb)) { if (g_nSite < 1024) g_site[g_nSite++] = nb; Fire("construction_started", PushBuildingArg, nb); }
-                else {
-                    LinkFinished(nb);
-                    Fire("building_built", PushBuildingArg, nb); } }
+                if (IsBuilding(nb) && t && TName(t)[0]) SiteAdd(nb, 1); }
             g_nNew = 0; }
         for (int i = 0; i < g_nSite; ) { unsigned char* sb = g_site[i];
-            if (!IsBuilding(sb) || !rd(sb + B_CONSTPHASE, 4)) { g_site[i] = g_site[--g_nSite]; continue; }
-            if (!UnderConstruction(sb)) { g_site[i] = g_site[--g_nSite]; Fire("building_built", PushBuildingArg, sb); continue; }
+            if (!IsBuilding(sb) || !rd(sb + B_BUILTPART, 0x34)) { SiteDrop(i); continue; }
+            int fresh = g_siteNew[i];
+            if (*(float*)(sb + B_BUILTPART) >= 1.0f) { SiteDrop(i); if (fresh) LinkFinished(sb); Fire("building_built", PushBuildingArg, sb); continue; }
+            if (fresh && *(int*)(sb + B_CONSTPHASE) != -1) { g_siteNew[i] = 0; Fire("construction_started", PushBuildingArg, sb); }
             ++i; }
         int day = *(int*)(w + W_DAY), year = *(int*)(w + W_YEAR), month = MonthOf(day);
         if (day != g_lastDay || year != g_lastYear) {

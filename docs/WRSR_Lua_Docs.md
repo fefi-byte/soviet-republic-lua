@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.5).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.6).
 
 ## Contents
 1. Setup
@@ -53,7 +53,7 @@ A script runs once from top to bottom when a save is loaded. It creates rules an
 | `on_year(fn)` | on a year change |
 | `on_load(fn)` | after a save was loaded and all scripts ran |
 | `on_research_done(fn(research))` | when a research reaches 100 % |
-| `on_building_built(fn(building))` | when a new building appears (checked about once per second) |
+| `on_building_built(fn(building))` | when a building is finished (free ones: when placed; checked about once per second) |
 | `on_game_event(fn(event))` | before an epidemic, a price jump or an earthquake of the game begins; can change or refuse it (section 5.6) |
 
 ```lua

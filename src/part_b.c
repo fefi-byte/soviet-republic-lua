@@ -1260,7 +1260,7 @@ static void RunScripts(void)
 {
     lua_pushboolean(L, 1); lua_setglobal(L, "WR_LIVE");      // 0.5.13: research_add
     Prelude(kResearchAdd, sizeof kResearchAdd, "research_add");
-    g_nKeys = 0; char key[16] = "F8"; H->configString("lua.ini", "lua", "settings_key", key, sizeof key, "F8");      // 0.6.0
+    g_nKeys = 0; char key[16] = "F8"; { char ip[MAX_PATH * 2]; snprintf(ip, sizeof ip, "%s\\lua.ini", H->pluginDir); if (!GetPrivateProfileStringA("lua", "settings_key", "", key, sizeof key, ip)) H->configString("lua.ini", "lua", "settings_key", key, sizeof key, "F8"); }      // 0.6.0
     lua_pushstring(L, key); lua_setglobal(L, "SETTINGS_KEY");
     lua_pushcfunction(L, l_mod_load); lua_setglobal(L, "__mod_load"); lua_pushcfunction(L, l_key_watch); lua_setglobal(L, "__key_watch");
     Prelude(kMods, sizeof kMods, "mods");
@@ -1310,10 +1310,10 @@ static int MedStub(unsigned char* site, unsigned char* st, unsigned char* c, int
     unsigned char j[8] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90 }; int rel = (int)(st - (site + 5)); memcpy(j + 1, &rel, 4);
     return MedPoke(site, j, 8);
 }
-static float MedPct(const char* key, int def) { int v = H->configInt("lua.ini", "lua", key, def); if (v < 0) v = 0; if (v > 100) v = 100; return v / 100.0f; }
+static float MedPct(const char* key, int def) { int v = LuaIni("lua", key, def); if (v < 0) v = 0; if (v > 100) v = 100; return v / 100.0f; }
 static void MedInstall(void)
 {
-    if (!H->configInt("lua.ini", "lua", "fix_health_research", 1)) { LOG("health research fixes off (lua.ini)"); return; }
+    if (!LuaIni("lua", "fix_health_research", 1)) { LOG("health research fixes off (lua.ini)"); return; }
     static const unsigned char hs[7] = { 0xC6,0x87,0x00,0x18,0x01,0x00,0x01 }, hn[7] = { 0xC6,0x87,0xFF,0x17,0x01,0x00,0x01 };
     unsigned char* a = g_exe + RVA_HEARTFLAG; int heart = 0, aid = 0, vit = 0;
     if (H->readablePtr(a, 7) && !memcmp(a, hs, 7)) heart = MedPoke(a, hn, 7);
@@ -1489,7 +1489,7 @@ static void CarInstall(void)
 {
     static const unsigned char s0[8] = { 0xF3,0x0F,0x10,0x25,0xA4,0x3C,0x0D,0x00 }, s1[8] = { 0xF3,0x0F,0x10,0x25,0x89,0x3C,0x0D,0x00 }, s2[8] = { 0xF3,0x0F,0x10,0x25,0x76,0x3C,0x0D,0x00 };
     static const unsigned char sd[10] = { 0x41,0x0F,0x2F,0x34,0x91, 0x0F,0x47,0xC1, 0xFF,0xC1 };
-    int wl = H->configInt("lua.ini", "lua", "fix_car_loyalty", 1), wd = H->configInt("lua.ini", "lua", "fix_car_dealer", 1), l = 0, d = 0; DWORD old;
+    int wl = LuaIni("lua", "fix_car_loyalty", 1), wd = LuaIni("lua", "fix_car_dealer", 1), l = 0, d = 0; DWORD old;
     unsigned char* m = (wl || wd) ? (unsigned char*)H->allocNear(g_exe + 0x450000, 256) : 0;
     if (m && VirtualProtect(m, 256, PAGE_EXECUTE_READWRITE, &old)) {
         float* v = (float*)m; v[0] = 0.85f; v[1] = 0.80f; v[2] = 0.75f; v[3] = 10000.0f;
@@ -1518,7 +1518,7 @@ static void CarInstall(void)
 static void LabInstall(void)
 {
     static const unsigned char s0[8] = { 0x66,0x0F,0x6E,0x80,0x24,0x0A,0x00,0x00 }, s1[8] = { 0xF3,0x0F,0x11,0x8F,0xDC,0x0D,0x00,0x00 };
-    int n = H->configInt("lua.ini", "lua", "lab_research", 3), ok = 0; DWORD old;
+    int n = LuaIni("lua", "lab_research", 3), ok = 0; DWORD old;
     if (n <= 0) { LOG("lab research: off (lua.ini)"); return; }
     if (n > 100) n = 100;
     unsigned char* m = (unsigned char*)H->allocNear(g_exe + 0x196000, 256);
@@ -1725,7 +1725,7 @@ static void StatusPrintDetour(void* fm, void* font, float x, float y, unsigned c
 static void StatusTopInstall(void)
 {
     static const unsigned char s[13] = { 0xFF,0x15,0x96,0x80,0x0D,0x00, 0x41,0x83,0xBE,0xEC,0x0D,0x00,0x00 };
-    g_topEff = H->configInt("lua.ini", "lua", "top_efficiency", 0) != 0; DWORD old;
+    g_topEff = LuaIni("lua", "top_efficiency", 0) != 0; DWORD old;
     unsigned char* m = g_printL && g_getStr && GvSig(RVA_STATUSPRINT, s, 13) ? (unsigned char*)H->allocNear(g_exe + RVA_STATUSPRINT, 64) : 0;
     if (!m || !VirtualProtect(m, 64, PAGE_EXECUTE_READWRITE, &old)) { LOG("status text of the factory window not hooked - window_status inactive"); return; }
     unsigned char c[21] = { 0x4C,0x89,0x35,0,0,0,0, 0xFF,0x25,0,0,0,0 }; int d = (int)(m - (m + 16 + 7));   // mov [m], r14; jmp [rip+0]
@@ -2070,10 +2070,7 @@ static void TickDetour(void* world)
 extern int scr_research_on; extern const unsigned scr_rva_researchload;
 extern const unsigned char* scr_research_sig(size_t* n);
 extern void scrubber_research_loaded(void); extern int scr_research_unlock(const char* res, const char* suffix);
-extern void scrubber_host(const TsmHost* h);
-#ifndef WRPP
 #include "plain.c"
-#endif
 static void (*g_origResLoad)(void);
 static void WrUnlocks(void)
 {
@@ -2107,19 +2104,14 @@ static int IsScrubberName(const wchar_t* n)
     size_t l = wcslen(n);
     return l >= 12 && !_wcsnicmp(n, L"scrubber", 8) && !_wcsicmp(n + l - 4, L".dll");
 }
-static HMODULE ScrubberDllLoaded(void)
-{
-    HMODULE m = GetModuleHandleW(L"scrubber.dll");
-    return m && m != (HMODULE)GetModuleHandleW(NULL) ? m : NULL;
-}
 typedef HMODULE (WINAPI *t_LoadLibExW)(LPCWSTR, HANDLE, DWORD);
-static t_LoadLibExW g_origLoadLibEx; static int g_blockScrubber;
+static t_LoadLibExW g_origLoadLibEx;
 static HMODULE WINAPI LoadLibExBlock(LPCWSTR path_, HANDLE f, DWORD fl)
 {
     const wchar_t* n = path_;
     for (const wchar_t* c = path_; c && *c; ++c) if (*c == L'\\' || *c == L'/') n = c + 1;
     if (n && g_blockScrubber && IsScrubberName(n)) {
-        LOG("filter workshop: %ls not loaded - the filter workshop runs inside lua.dll", path_);
+        LOG("%ls not loaded - its filter workshop is part of the plugin with the service vehicles", path_);
         SetLastError(ERROR_ACCESS_DENIED);
         return NULL;
     }
@@ -2130,7 +2122,7 @@ static HMODULE WINAPI LoadLibExBlock(LPCWSTR path_, HANDLE f, DWORD fl)
 static void HookLoader(const TsmHost* host)                 // LoadLibraryExW of the loader: block scrubber*.dll, redirect resources.dll
 {
     HMODULE loader = NULL;
-    if (GetModuleHandleA("resources.dll") && g_goodsOk) LOG("resources: resources.dll was loaded before lua.dll - resource_add off");
+    if (GetModuleHandleA("resources.dll") && g_goodsOk) LOG("resources: resources.dll was loaded before LuaApiWaR.dll - resource_add off");
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)host->log, &loader) || !loader
         || !host->patchIat(loader, "KERNEL32.dll", "LoadLibraryExW", (void*)LoadLibExBlock, (void**)&g_origLoadLibEx, "lua plugin loading"))
         LOG("loader not hooked - scrubber.dll is NOT blocked (keep scrubber=0), resource_add off");
@@ -2167,23 +2159,25 @@ __declspec(dllexport) int TsmPluginStart(void)
 {
     g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, FENSTER_VERSION);
     g_uiv = FENSTER_VERSION;
-    if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 4u); g_uiv = 4; }     // older fenster.dll
+    if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 4u); g_uiv = 4; }     // older window.dll
     if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 3u); g_uiv = 3; }
     if (g_ui && g_uiv >= 4) g_ui->needs(&kNeedsView);
-    if (g_ui && g_uiv < 5) LOG("ui: fenster.dll is older than 1.4 - windows of the game cannot be read or rearranged");
+    if (g_ui && g_uiv < 5) LOG("ui: window.dll is older than 1.4 - windows of the game cannot be read or rearranged");
     GoodsCheck();
-    if (g_ui) LOG("ui: fenster.dll found - ui.window{...} available"); else LOG("ui: fenster.dll not loaded - ui.* off");
+    if (g_ui) LOG("ui: window.dll found - ui.window{...} available"); else LOG("ui: window.dll not loaded - ui.* off");
     return 0;
 }
 __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info)
 {
-    H = host; g_exe = host->exeBase; info->name = "lua"; info->version = VERSION;
+    H = host; g_exe = host->exeBase; info->name = "LuaApiWaR"; info->version = VERSION;
+    if (GetModuleHandleA("lua.dll") && GetProcAddress(GetModuleHandleA("lua.dll"), "TsmPluginInit")) {     // name of this plugin up to 0.9
+        LOG("the old lua.dll is still in the plugins folder and running - please delete it. LuaApiWaR.dll (%s) stays off", VERSION); return 1; }
     {   // several workshop items may bring this file - only the first one runs
         char n[64]; snprintf(n, sizeof n, "Local\\wrsr-lua-%lu", (unsigned long)GetCurrentProcessId());
-        if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another lua.dll is already running - this one (%s) stays off", VERSION); return 1; }
+        if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another LuaApiWaR.dll is already running - this one (%s) stays off", VERSION); return 1; }
     }
     InitializeCriticalSection(&g_L); QueryPerformanceFrequency(&g_freq);
-    g_limitMs = host->configInt("lua.ini", "lua", "time_limit_ms", 200);
+    g_limitMs = LuaIni("lua", "time_limit_ms", 200);
     snprintf(g_dir, sizeof g_dir, "%s\\lua", host->pluginDir); CreateDirectoryA(g_dir, 0);
     snprintf(g_console, sizeof g_console, "%s\\console", g_dir); CreateDirectoryA(g_console, 0);
     g_sorted = (unsigned char**)malloc(400000 * 8); g_prev = (unsigned char**)malloc(400000 * 8);
@@ -2226,22 +2220,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         if (!st || !host->installInlineHook(g_exe + RVA_PRICELIST, st, &g_origPriceList, kPriceListSig, sizeof kPriceListSig, "lua customs price list"))
             LOG("customs price list not hooked - customs_only only acts on the storages");
     }
-    {   // 0.5.0: filter workshop (formerly scrubber.dll) - before our own GetString redirection so that lua is on the outside
-        // 0.5.3: never together with the old scrubber.dll. If it is already loaded (other file name, came before lua),
-        // the built-in one stays off; otherwise lua blocks loading of any scrubber*.dll. Buildings: filterwerkstatt.c.
-#ifdef WRPP
-        extern int scrubber_init(const TsmHost* host); extern int scrubber_start(void); extern int fw_install(const TsmHost* h);
-        fw_install(host);
-        scrubber_host(host);
-        HMODULE before_ = ScrubberDllLoaded();
-        if (before_) { char p[MAX_PATH] = ""; GetModuleFileNameA(before_, p, MAX_PATH);
-                   LOG("filter workshop: old plugin already loaded (%s) - built-in one stays off, only one may run", p); }
-        else if (scrubber_init(host) == 0) {
-            if (scrubber_start() != 0) LOG("filter workshop (scrubber) not started - see lines above");
-            else { g_blockScrubber = 1; LOG("filter workshop: old scrubber.dll is blocked"); }
-        }
-        else LOG("filter workshop (scrubber) off in scrubber.ini");
-#endif
+    {
         size_t ns; const unsigned char* sig = scr_research_sig(&ns);
         if (!host->installInlineHook(g_exe + scr_rva_researchload, (void*)ResLoadDetour, (void**)&g_origResLoad, sig, ns, "lua research load"))
             LOG("research loader not hooked - no building unlocks from research.ini");
@@ -2257,7 +2236,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "fopen_s", (void*)h_efopen_s, (void**)&o_efopen_s, "lua save engine fopen_s");
         host->patchIat(host->engineModule, "api-ms-win-crt-stdio-l1-1-0.dll", "_wfopen", (void*)h_ewfopen, (void**)&o_ewfopen, "lua save engine _wfopen");
     }
-    ModsInit(); FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
+    ServicesFind(); ModsInit(); FixSaveWarning(host); GoodsMerge(); HookLoader(host);      // 0.7.1
     LOG("ready: scripts in %s, console %s\\command.lua", g_dir, g_console);
     return 0;
 }

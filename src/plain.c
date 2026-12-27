@@ -1,8 +1,6 @@
-// plain.c - included by part_b.c when built WITHOUT -DWRPP (the plain Lua plugin).
-//
-// W&R++ provides these functions from scrubber.c (filter workshop and service vehicles). Here is only what the Lua core itself
-// needs: names of buildings and unlocks from research.ini. Services (service_*) exist only in W&R++.
+// plain.c - included by part_b.c: names of buildings, unlocks from research.ini, access to the service vehicles of another plugin.
 unsigned long long scr_callerR13;                          // written by LuaGsStub
+static int g_blockScrubber;
 int scr_research_on = 0; const unsigned scr_rva_researchload = 0x310A60u;
 static const unsigned char kResLoadSig[] = { 0x48,0x8B,0xC4, 0x55, 0x41,0x54, 0x41,0x55, 0x41,0x56, 0x41,0x57, 0x48,0x8D,0xA8,0xE8,0xFA,0xFF,0xFF };
 const unsigned char* scr_research_sig(size_t* n) { *n = sizeof kResLoadSig; return kResLoadSig; }
@@ -33,8 +31,10 @@ int scr_research_unlock(const char* res, const char* suffix)
 }
 // 0.9.1: the plugin Exhaust Filters (scrubber.dll) wants to hook the same place in the game to tie its workshop to a research. lua is
 // loaded first, so its hook is refused; lua does it instead, with the settings of that plugin.
+static void ServicesResearch(void);
 void scrubber_research_loaded(void)
 {
+    ServicesResearch();
     if (!GetModuleHandleA("scrubber.dll") || !H->configInt("scrubber.ini", "scrubber", "enabled", 1)) return;
     char old[64], res[64]; H->configString("scrubber.ini", "scrubber", "forschung", old, sizeof old, "pollution_filters_installation");
     H->configString("scrubber.ini", "scrubber", "research", res, sizeof res, old); if (!res[0]) return;       // empty = always available
@@ -52,10 +52,19 @@ void scr_display_name(unsigned char* b, wchar_t* out, int n)
         for (; sl[i] && i < n - 1 && i < 24; ++i) out[i] = (wchar_t)(sl[i] == '_' ? ' ' : (unsigned char)sl[i]); }
     out[i] = 0;
 }
-int svc_register(const char* s) { (void)s; static int said; if (!said++) LOG("service_register: service vehicles are part of W&R++, not of the plain Lua plugin"); return 0; }
-int svc_job(unsigned char* o, unsigned char* t, const char** r, const float* a, int n, int w, const char** why) { (void)o; (void)t; (void)r; (void)a; (void)n; (void)w; *why = "service vehicles are part of W&R++"; return 0; }
-int svc_state(int id, float* d, unsigned char** o, unsigned char** t) { (void)id; (void)d; (void)o; (void)t; return 0; }
-int svc_is_office(unsigned char* b) { (void)b; return 0; }
-int svc_running(unsigned char* o) { (void)o; return 0; }
-void svc_tick(void* w) { (void)w; }
-int svc_dump(unsigned char* o, char* out, int cap) { (void)o; return snprintf(out, cap, "service vehicles are part of W&R++"); }
+// service vehicles: from another plugin, see services_api.h
+#include "services_api.h"
+static const ServiceApi* g_svc;
+static void ServicesFind(void)
+{
+    if (g_svc) return; const ServiceApi* t = (const ServiceApi*)H->consume(SERVICE_NAME, 1); if (!t || t->size < sizeof *t) return;
+    g_svc = t; g_svcR13 = t->caller_r13; g_blockScrubber = 1; LOG("service vehicles: plugin found, service_* available");
+}
+int svc_register(const char* s) { if (g_svc) return g_svc->reg(s); static int said; if (!said++) LOG("service_register: no plugin with service vehicles is running (W&R++ New Industry brings one)"); return 0; }
+int svc_job(unsigned char* o, unsigned char* t, const char** r, const float* a, int n, int w, const char** why) { if (g_svc) return g_svc->job(o, t, r, a, n, w, why); *why = "no plugin with service vehicles"; return 0; }
+int svc_state(int id, float* d, unsigned char** o, unsigned char** t) { return g_svc ? g_svc->state(id, d, o, t) : 0; }
+int svc_is_office(unsigned char* b) { return g_svc ? g_svc->is_office(b) : 0; }
+int svc_running(unsigned char* o) { return g_svc ? g_svc->running(o) : 0; }
+void svc_tick(void* w) { if (g_svc) g_svc->tick(w); }
+int svc_dump(unsigned char* o, char* out, int cap) { return g_svc ? g_svc->dump(o, out, cap) : snprintf(out, cap, "no plugin with service vehicles"); }
+static void ServicesResearch(void) { if (g_svc) g_svc->research_loaded(); }

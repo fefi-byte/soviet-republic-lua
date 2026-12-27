@@ -1,4 +1,4 @@
--- Example: read and rearrange windows of the game (needs fenster.dll 1.4)
+-- Example: read and rearrange windows of the game (needs window.dll 1.4)
 
 -- 1. What is in a window? Writes all rows to tesmioloader.log - that is how to find the anchors.
 local SHOW = false

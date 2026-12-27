@@ -1,4 +1,4 @@
-// window.c - TesmioLoader plugin "fenster" (German for window): own windows in W&R (WRSR 1.2.0.9)
+// window.c - TesmioLoader plugin window.dll (up to 1.6 fenster.dll, German for window): own windows in W&R (WRSR 1.2.0.9)
 //
 // Draws with the same engine parts as the game:
 //   C3D_PANEL2D      exe+0xA08070  SetColor / SetDimensions / SetPosition (centre) / Draw(u0,v0,u1,v1,0,1)
@@ -11,9 +11,9 @@
 // Mouse clicks on own windows are withheld from the game (GetMouse*Press/Down through the IAT).
 //
 // 0.2: elements (window with title/close/drag, text, button, image, check box, bar), mouse, demo window.
-// 0.3: service "fenster" (window_api.h) for lua.dll, events, z-order (a clicked window comes to the front).
+// 0.3: service "fenster" (window_api.h) for LuaApiWaR.dll, events, z-order (a clicked window comes to the front).
 //
-// Build: zig cc -target x86_64-windows-gnu -O2 -shared -o fenster.dll window.c -lkernel32
+// Build: zig cc -target x86_64-windows-gnu -O2 -shared -o window.dll window.c -lkernel32
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,8 +24,8 @@
 #include <stdarg.h>
 #include "tesmio_api.h"
 
-#define TAG "fenster"
-#define VERSION "1.6"
+#define TAG "window"
+#define VERSION "1.7"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -364,7 +364,7 @@ static float DoElems(int wi, float ox, float oy, int hit, int* pressp)
     return bottom;
 }
 
-// ---------------------------------------------------------------- service for other plugins (lua.dll)
+// ---------------------------------------------------------------- service for other plugins (LuaApiWaR.dll)
 static int OK(int w) { return w >= 0 && w < MAXWIN && g_win[w].used; }
 static void OrderRemove(int w) { int k = 0; for (int i = 0; i < g_norder; i++) if (g_order[i] != w) g_order[k++] = g_order[i]; g_norder = k; }
 static void OrderTop(int w) { OrderRemove(w); g_order[g_norder++] = w; }
@@ -475,11 +475,11 @@ static void DoOpenTree(void)
 }
 static int g_frameNo; static int g_drawStarted; typedef char (*t_Coll)(void*, const V3*, float, float); static t_Coll e_Coll;
 #include "layout.c"
-// ---------------------------------------------------------------- 1.2: own needs in the game's windows (data: lua.dll, NeedsView)
+// ---------------------------------------------------------------- 1.2: own needs in the game's windows (data: LuaApiWaR.dll, NeedsView)
 // 1. Citizen window (exe+0x7F91D0): 10 icons in rows of 4 -> ours on the free places 11, 12, ... Hook after the loop (0x7FEC32).
 // 2. Residential window (exe+0x79E790): one row with 9 icons + crime. One own need: spacing a little tighter (0x7A17D5),
 //    ours after it (0x7A1A32). Several: ours in a second row.
-// Since 1.4 the population overview comes from Lua (lua.dll, layout.lua) through layout.c.
+// Since 1.4 the population overview comes from Lua (LuaApiWaR.dll, layout.lua) through layout.c.
 static const NeedsView* g_nv; static float* g_nK;   // near the exe: [0] icon spacing in the residential window
 #define GF(rva) (*(float*)(g_exe + (rva)))
 static int NvCount(void) { int n = g_nv ? g_nv->count() : 0, c = 0; for (int k = 0; k < n; k++) c += g_nv->active(k); return c; }
@@ -683,12 +683,12 @@ static void ExpireBuildingWindows(void)
     LeaveCriticalSection(&g_lock);
 }
 
-// demo window (fenster.ini: [fenster] demo=1), without Lua
+// demo window (window.ini: [fenster] demo=1), without Lua
 static void DemoInit(void)
 {
-    int w = api_window("demo", L"Window demo (fenster.dll)", 140, 200, 460, 230, 1);
+    int w = api_window("demo", L"Window demo (window.dll)", 140, 200, 460, 230, 1);
     FensterElem e; memset(&e, 0, sizeof e); e.visible = 1; e.color = 0xFF202020; e.size = 20;
-    e.type = FE_TEXT; wcscpy(e.text, L"fenster.dll is running. Lua: ui.window{...}"); api_add(w, &e);
+    e.type = FE_TEXT; wcscpy(e.text, L"window.dll is running. Lua: ui.window{...}"); api_add(w, &e);
     e.type = FE_BUTTON; e.y = 50; e.w = 160; e.h = 38; e.size = 18; wcscpy(e.text, L"Button"); strcpy(e.id, "button"); api_add(w, &e);
 }
 
@@ -897,13 +897,14 @@ static void PatchUniWindow(void)
 __declspec(dllexport) unsigned TsmPluginApiVersion(void) { return TSM_API_VERSION; }
 __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info)
 {
-    H = host; g_exe = host->exeBase; info->name = "fenster"; info->version = VERSION;
+    H = host; g_exe = host->exeBase; info->name = "window"; info->version = VERSION;
+    if (GetModuleHandleA("fenster.dll")) { LOG("the old fenster.dll is still in the plugins folder and running - please delete it. window.dll (%s) stays off", VERSION); return 1; }     // name up to 1.6
     {   // several workshop items may bring this file - only the first one runs
         char n[64]; snprintf(n, sizeof n, "Local\\wrsr-fenster-%lu", (unsigned long)GetCurrentProcessId());
-        if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another fenster.dll is already running - this one (%s) stays off", VERSION); return 1; }
+        if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another window.dll is already running - this one (%s) stays off", VERSION); return 1; }
     }
     InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_fontLock);
-    H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older lua.dll
+    H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older LuaApiWaR.dll
     return 0;
 }
 #define IAT(sym, det, orig, label) ok &= H->patchIat(H->exeModule, C3D, sym, (void*)(det), (void**)&(orig), label) ? 1 : 0
@@ -930,7 +931,7 @@ __declspec(dllexport) int TsmPluginStart(void)
     IAT("?PrintAllTexts@C3D_FONTMANAGER@@QEAAXPEAD@Z", fenster_pat_entry, o_PAT, "fenster frame end");
     IAT("?RefreshData@C3D_INPUT@@QEAAXPEAUHWND__@@PEAVC3D_TIMER@@@Z", d_Refresh, o_Refresh, "fenster mouse");
     if (!ok) { LOG("hooks failed"); return 1; }
-    if (H->configInt("fenster.ini", "fenster", "demo", 0)) DemoInit();
+    if (H->configInt("window.ini", "window", "demo", 0)) DemoInit();
     g_ready = 1;
     PatchUniWindow(); PatchOver();
     PatchTreeYears();

@@ -1,6 +1,5 @@
 #!/bin/bash
-# build.sh [target folder] : builds lua.dll and fenster.dll (default: ./build). Needs Zig as C compiler (pip install ziglang) and Python 3.
-#   DEFS="-DWRPP" EXTRA="a.o b.o" ./build.sh target   with additional parts (this is how W&R++ builds its lua.dll)
+# build.sh [target folder] : builds LuaApiWaR.dll and window.dll (default: ./build). Needs Zig as C compiler (pip install ziglang) and Python 3.
 #   ZIG="python3 -m ziglang" ./build.sh        other call of the compiler
 set -e
 cd "$(dirname "$0")"; TARGET="$(mkdir -p "${1:-build}" && cd "${1:-build}" && pwd)"
@@ -14,6 +13,6 @@ d = open(sys.argv[1], "rb").read(); open(sys.argv[2], "w").write(f"// generated 
 P
 done
 mkdir -p src/obj; for f in src/lua/*.c; do o=src/obj/$(basename "$f" .c).o; [ "$o" -nt "$f" ] || $CC -c "$f" -o "$o"; done
-$CC -shared $DEFS -Iwindow -o "$TARGET/lua.dll" src/wrsrlua.c $EXTRA src/obj/*.o -lkernel32 -luser32
-$CC -shared -o "$TARGET/fenster.dll" window/window.c -lkernel32
+$CC -shared -Iwindow -o "$TARGET/LuaApiWaR.dll" src/wrsrlua.c src/obj/*.o -lkernel32 -luser32
+$CC -shared -o "$TARGET/window.dll" window/window.c -lkernel32
 rm -f "$TARGET"/*.lib "$TARGET"/*.pdb; ls -la "$TARGET"/*.dll

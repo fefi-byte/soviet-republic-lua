@@ -1,4 +1,4 @@
--- resource_add.lua - built into lua.dll (0.7.1). A new good with one command:
+-- resource_add.lua - built into LuaApiWaR.dll (0.7.1). A new good with one command:
 --   resource_add{ name, title, like | transport, kind, icon, price, customs, cargo, fields }
 -- Files: plugins/lua/resources/*.lua and plugins/lua/mods/<mod>/resources/*.lua. They run twice: when the game starts (the entries
 -- go into the version of resources.ini that resources.dll reads) and after loading (name in the game's language, customs, price). WR_LIVE tells which.

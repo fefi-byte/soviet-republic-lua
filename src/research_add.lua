@@ -1,4 +1,4 @@
--- research_add.lua - built into lua.dll (0.5.13). One command for a whole research:
+-- research_add.lua - built into LuaApiWaR.dll (0.5.13). One command for a whole research:
 --   research_add{ name, title, description, category, cost, year, after, material, place, unlocks, icon, rules, active, done }
 -- Files in plugins/lua/research/*.lua run twice: once while the tree is built (only the entry, before the save) and once
 -- after loading (texts, material, place, effect). WR_LIVE tells which; functions in active/done only run in the game.

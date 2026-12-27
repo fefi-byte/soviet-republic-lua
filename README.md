@@ -28,8 +28,8 @@ end)
 
 | Folder | Content |
 |---|---|
-| `src/` | `lua.dll`: core (`part_a.c`), Lua functions (`part_b.c`), windows (`ui.c`), needs (`needs.c`), happiness (`happy.c`), goods (`resadd.c`), Lua parts compiled into the DLL (`*.lua`), Lua 5.4.7 (`src/lua`, unchanged) |
-| `window/` | `fenster.dll` ("Fenster" is German for window; the name is kept so that existing installations and saves keep working). It draws the windows; without it everything except windows works |
+| `src/` | `LuaApiWaR.dll`: core (`part_a.c`), Lua functions (`part_b.c`), windows (`ui.c`), needs (`needs.c`), happiness (`happy.c`), goods (`resadd.c`), Lua parts compiled into the DLL (`*.lua`), Lua 5.4.7 (`src/lua`, unchanged) |
+| `window/` | `window.dll`: draws the windows; without it everything except windows works. It does not need Lua: other plugins can use it directly, see [`docs/window.md`](docs/window.md) |
 | `examples/` | single scripts, complete mods (`examples/mods`), research (`examples/research`) |
 | `docs/` | reference |
 | `tools/` | scripts that make the workshop items for the examples from the models of your own game installation |
@@ -39,14 +39,14 @@ end)
 Needs [Zig](https://ziglang.org) as C compiler (`pip install ziglang`) and Python 3, on Linux or Windows (Git Bash).
 
 ```
-./build.sh          # -> build/lua.dll, build/fenster.dll
+./build.sh          # -> build/LuaApiWaR.dll, build/window.dll
 ```
 
 ## Install
 
 Ready-made files: [releases](https://github.com/fefi-byte/soviet-republic-lua/releases). Unpack the archive, then see `INSTALL.txt`. If you built it yourself:
 
-1. Copy `lua.dll` and `fenster.dll` to `tesmioloader/plugins/`, and set `lua=1` and `fenster=1` under `[plugins]` in `tesmioloader.ini`. Own goods also need `resources=1`.
+1. Copy `LuaApiWaR.dll` and `window.dll` to `tesmioloader/plugins/`, and set `LuaApiWaR=1` and `window=1` under `[plugins]` in `tesmioloader.ini`. Own goods also need `resources=1`.
 2. Put scripts into `plugins/lua/`, mods into `plugins/lua/mods/<name>/main.lua`.
 3. Messages and errors are in `tesmioloader.log`, prefix `lua`.
 
@@ -81,7 +81,7 @@ python3 tools/furniture_buildings.py "<game folder>" "<game folder>/media_soviet
 
 (needs `pip install pillow`)
 
-## Difference to the lua.dll of W&R++
+## Difference to the LuaApiWaR.dll of W&R++
 
 The same core. Without the compile switch `WRPP` the filter workshop is left out, and so are the service vehicles (`service_*`): the functions exist, but report that they are part of W&R++.
 

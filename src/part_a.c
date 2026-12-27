@@ -13,7 +13,7 @@
 //   that save's stats.ini, and are read back when it loads it.
 // * Console: put Lua into plugins\lua\console\command.lua, the result (print output, return
 //   values, errors) appears in answer.txt.
-// * 0.3: ui.* (own windows through fenster.dll, ui.c) and automatic reload as soon as a script changes.
+// * 0.3: ui.* (own windows through window.dll, ui.c) and automatic reload as soon as a script changes.
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.9.7"
+#define VERSION "0.10.0"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -82,11 +82,16 @@ static const unsigned char kCustSig[15]  = { 0x48,0x8B,0xC4,0x48,0x89,0x58,0x18,
 
 static const TsmHost* H; static unsigned char* g_exe;
 static char g_dir[MAX_PATH], g_console[MAX_PATH];
+static int LuaIni(const char* sec, const char* key, int def)          // plugins\lua.ini, otherwise where the loader looks
+{
+    char p[MAX_PATH * 2]; snprintf(p, sizeof p, "%s\\lua.ini", H->pluginDir); int v = (int)GetPrivateProfileIntA(sec, key, -987654, p);
+    return v != -987654 ? v : H->configInt("lua.ini", sec, key, def);
+}
 static CRITICAL_SECTION g_L;               // guards the Lua state, the rules and the cache
 static lua_State* L;
 static volatile LONG g_onGame;            // 1 while the world tick runs Lua
 // 0.5.2: rd() with a cache. H->readablePtr asks Windows every time (VirtualQuery); with ~1000 buildings and several
-// fields per building that cost ~100 ms at the change of day (stutter). Inside an "rd span" (lua.dll itself is
+// fields per building that cost ~100 ms at the change of day (stutter). Inside an "rd span" (LuaApiWaR.dll itself is
 // calculating on the game thread, the game does not move on) confirmed memory ranges are
 // remembered. RdFlush() after every call into the game that may move memory (storages, jobs, bookings).
 typedef struct { uintptr_t lo, hi; } RdRegion;
@@ -912,7 +917,8 @@ typedef wchar_t* (*t_GetString)(void* lang, int id); static t_GetString g_origGS
 unsigned long long g_luaR14, g_luaRdi, g_luaRbx, g_luaRsi, g_luaR15;
 wchar_t* LuaGsDetour(void* lang, int id);
 // save the caller's non-volatile registers: in window functions they often hold the building
-extern unsigned long long scr_callerR13;   // scrubber.c (W&R++ filter workshop) or plain.c: building of the window in r13
+extern unsigned long long scr_callerR13;   // plain.c: building of the window in r13
+static unsigned long long* g_svcR13;          // the same for the plugin with the service vehicles
 __attribute__((naked)) static void LuaGsStub(void) { __asm__ volatile("movq %r13, scr_callerR13(%rip)\n" "movq %r14, g_luaR14(%rip)\n" "movq %rdi, g_luaRdi(%rip)\n"
     "movq %rbx, g_luaRbx(%rip)\n" "movq %rsi, g_luaRsi(%rip)\n" "movq %r15, g_luaR15(%rip)\n" "jmp LuaGsDetour\n"); }
 static wchar_t* ReplLookup(int id, wchar_t* r);   // ui.c: text replacements from Lua
@@ -920,7 +926,7 @@ static wchar_t g_statusBuf[8][160]; static int g_statusSlot;
 static void* volatile g_lang;                 // 0.5.3: the game's language object (for game_text)
 wchar_t* LuaGsDetour(void* lang, int id)
 {
-    g_lang = lang;
+    g_lang = lang; if (g_svcR13) *g_svcR13 = scr_callerR13;
     unsigned char* b = (unsigned char*)g_luaR14;
     wchar_t* r = g_origGS(lang, id);
     r = ReplLookup(id, r);

@@ -42,7 +42,7 @@ static int ModsIn(const char* base, int item, char names[][MAX_PATH], int n, int
         snprintf(pat, sizeof pat, "%s\\mods\\%s\\main.lua", base, f); if (!IsFile(pat)) continue;
         int twice = 0; for (int i = 0; i < a; ++i) if (!_stricmp(names[i], f)) twice = 1;
         if (twice) { if (g_modReport) LOG("mod %s: also in %s - not used", f, base); continue; }
-        if (!H->configInt("lua.ini", "mods", f, 1)) { if (g_modReport) LOG("mod %s: switched off in lua.ini", f); continue; }
+        if (!LuaIni("mods", f, 1)) { if (g_modReport) LOG("mod %s: switched off in lua.ini", f); continue; }
         int at = ModAt(f); if (at < 0) { if (g_nModAt >= 128) continue; at = g_nModAt; strcpy(g_modAt[at].name, f); g_modAt[at].item = item; ++g_nModAt; } else g_modAt[at].item = item;
         strcpy(names[n++], f);
     } while (FindNextFileA(h, &fd));
@@ -111,7 +111,7 @@ static void BuildingsSync(const char* wip, const char* content)       // wip = <
             int c = 0, f = 0; snprintf(p, sizeof p, "%s\\%s", from, id); if (!IsDir(wip)) CreateDirectoryA(wip, 0); CreateDirectoryA(to, 0);
             snprintf(q, sizeof q, "%s\\" BLD_MARK, to);
             HANDLE w = CreateFileA(q, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-            if (w != INVALID_HANDLE_VALUE) { char t[400]; DWORD d; int l = snprintf(t, sizeof t, "mod = %s\r\nThis folder is a copy made by lua.dll. The original is in the folder of the mod; changes here are lost.\r\nWithout the mod the folder is moved to workshop_wip_off.\r\n", m[i]); WriteFile(w, t, (DWORD)l, &d, NULL); CloseHandle(w); } else ++f;
+            if (w != INVALID_HANDLE_VALUE) { char t[400]; DWORD d; int l = snprintf(t, sizeof t, "mod = %s\r\nThis folder is a copy made by LuaApiWaR.dll. The original is in the folder of the mod; changes here are lost.\r\nWithout the mod the folder is moved to workshop_wip_off.\r\n", m[i]); WriteFile(w, t, (DWORD)l, &d, NULL); CloseHandle(w); } else ++f;
             CopyTree(p, to, &c, &f);
             if (f) LOG("buildings %s of mod %s: %d files could not be written to %s", id, m[i], f, to);
             else if (c) LOG("buildings %s of mod %s: %d files copied to %s", id, m[i], c, to);
@@ -131,6 +131,6 @@ static void ModsInit(void)                                            // once, b
     char e[MAX_PATH], c[MAX_PATH * 2], w[MAX_PATH * 2]; if (!GetModuleFileNameA((HMODULE)H->exeModule, e, sizeof e)) return; CutLast(e);
     snprintf(w, sizeof w, "%s\\media_soviet\\workshop_wip", e);
     CutLast(e); CutLast(e); snprintf(c, sizeof c, "%s\\workshop\\content\\784150", e);      // ...\steamapps\common\<game>
-    if (H->configInt("lua.ini", "lua", "workshop_mods", 1)) { ItemsScan(c); for (int i = 0; i < g_nItem; ++i) LOG("workshop item with mods: %s", g_item[i]); }
-    if (H->configInt("lua.ini", "lua", "copy_buildings", 1)) BuildingsSync(w, c);
+    if (LuaIni("lua", "workshop_mods", 1)) { ItemsScan(c); for (int i = 0; i < g_nItem; ++i) LOG("workshop item with mods: %s", g_item[i]); }
+    if (LuaIni("lua", "copy_buildings", 1)) BuildingsSync(w, c);
 }

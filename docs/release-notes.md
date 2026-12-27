@@ -1,6 +1,8 @@
+**New names:** `lua.dll` is now `LuaApiWaR.dll`, `fenster.dll` is now `window.dll`. Please delete the two old files and set `LuaApiWaR=1` and `window=1` in `tesmioloader.ini`. Scripts, mods and saves stay as they are.
+
 New: a small waterworks for the first town, the events of the game under your control, and consumption and wear you can adjust.
 
-**Install:** unpack, copy the folder `tesmioloader` over the one of the TesmioLoader, set `lua=1` and `fenster=1` under `[plugins]` in `tesmioloader.ini`. Details are in `INSTALL.txt`. Your own scripts and settings stay.
+**Install:** unpack, copy the folder `tesmioloader` over the one of the TesmioLoader, set `LuaApiWaR=1` and `window=1` under `[plugins]` in `tesmioloader.ini`. Details are in `INSTALL.txt`. Your own scripts and settings stay.
 
 **Small waterworks**
 - a real treatment plant for the game: usual window, 5 workers, power, chemicals (25 % more per m³ than the small plant of the game, by truck)
@@ -29,7 +31,7 @@ New: a small waterworks for the first town, the events of the game under your co
 - `world.citizens`: number of inhabitants
 - `aging`, `birth_rate`, `life_expectancy`, `escape`
 
-**Own windows** (fenster.dll 1.6)
+**Own windows** (window.dll 1.7)
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through
 
@@ -43,6 +45,10 @@ New: a small waterworks for the first town, the events of the game under your co
 
 **For mods**
 - a mod folder may contain a complete `research.ini` (`media_soviet/research/`), so a mod with its own tree can be removed by deleting one folder
+
+**For authors**
+- `api_version("0.10")` asks for the version of the plugin
+- `window.dll` can be used by other plugins without Lua: `docs/window.md`
 
 **Fixed**
 - `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save

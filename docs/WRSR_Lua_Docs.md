@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.9.7).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.10.0).
 
 ## Contents
 1. Setup
@@ -23,8 +23,8 @@ Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoa
 
 | File / folder | Purpose |
 |---|---|
-| `tesmioloader/plugins/lua.dll` | the plugin |
-| `tesmioloader.ini` → `[plugins] lua=1` | switch it on |
+| `tesmioloader/plugins/LuaApiWaR.dll` | the plugin |
+| `tesmioloader.ini` → `[plugins] LuaApiWaR=1` (and `window=1`) | switch it on |
 | `plugins/lua.ini` (optional) | `[lua] time_limit_ms = 200` |
 | `plugins/lua/*.lua` | your scripts; run in alphabetical order whenever a save is loaded |
 | `plugins/lua/examples/` | examples, **not** loaded automatically |
@@ -32,10 +32,23 @@ Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoa
 
 Messages and errors go to `tesmioloader.log`, prefix `lua`.
 
+**Coming from 0.9 or older:** `lua.dll` is now `LuaApiWaR.dll`, `fenster.dll` is now `window.dll`. Delete the two old files; as long as they are there, they run and the new ones stay off. The folder `plugins/lua`, scripts and saves stay as they are.
+
+A mod that needs a certain version asks for it at the top of `main.lua`:
+
+```lua
+if not (api_version and api_version("0.10")) then
+  on_load(function() notify("My mod", "Please update the Lua API (0.10 or newer).") end)
+  return
+end
+```
+
+`api_version("0.10")` is true from this version on, `api_version()` returns the version as text.
+
 ## 2. How it works
 
 ```
-Lua scripts   ->   Lua API   ->   C core (lua.dll)   ->   game
+Lua scripts   ->   Lua API   ->   C core (LuaApiWaR.dll)   ->   game
 ```
 
 - **Lua decides *what* applies**: rules, numbers, decisions. Lua only runs on events (day, month, year, load, …) and in the console.
@@ -89,7 +102,7 @@ plugins/lua/mods/my_mod/media_soviet/research/research.ini   a whole research tr
 
 **Buildings in the mod folder (0.9.7)**
 
-`mods/my_mod/media_soviet/workshop_wip/<number>/` is a building item as the game knows it: `workshopconfig.ini` with `$ITEM_ID <number>` and one `$OBJECT_BUILDING` line per building, and a folder for each building. When the game starts, lua.dll copies it to `media_soviet/workshop_wip/<number>/` of the game, later only what has changed. Nobody has to copy anything by hand.
+`mods/my_mod/media_soviet/workshop_wip/<number>/` is a building item as the game knows it: `workshopconfig.ini` with `$ITEM_ID <number>` and one `$OBJECT_BUILDING` line per building, and a folder for each building. When the game starts, LuaApiWaR.dll copies it to `media_soviet/workshop_wip/<number>/` of the game, later only what has changed. Nobody has to copy anything by hand.
 
 - Take a number that no workshop item can have, for example one starting with 91. It is part of the building's name in saves (`<number>/<folder>`): never change it afterwards.
 - The copy contains the file `_lua_mod.txt`. A folder of the same number without it is left alone, unless its `workshopconfig.ini` is the same (an older copy put there by hand); then it is replaced.
@@ -98,17 +111,16 @@ plugins/lua/mods/my_mod/media_soviet/research/research.ini   a whole research tr
 
 **Mods in the Steam workshop (0.9.7)**
 
-A workshop item with the folder `plugins/lua/mods/my_mod/` is found as soon as it is subscribed: scripts, researches, goods, pictures and buildings. It can be of the type `WORKSHOP_ITEMTYPE_SCRIPT`:
+A workshop item with the folder `plugins/lua/mods/my_mod/` is found as soon as it is subscribed: scripts, researches, goods, pictures and buildings. The item is of the type `WORKSHOP_ITEMTYPE_SCRIPT` and names the Lua API as a required item:
 
 ```
 <item>/workshopconfig.ini, previewimage.png
-<item>/plugins/lua.dll, fenster.dll                 (or name the item that has them as a required item)
 <item>/plugins/lua/mods/my_mod/main.lua ...
 ```
 
 - A mod of the same name in `tesmioloader/plugins/lua/mods` goes first; that is how you work on a mod you have also published.
 - Players switch a single mod off in `plugins/lua.ini`: `[mods]`, `my_mod = 0`.
-- If several items bring `lua.dll` or `fenster.dll`, only the first one runs.
+- If several items bring `LuaApiWaR.dll` or `window.dll`, only the first one runs.
 - The TesmioLoader itself still has to be installed and started by its launcher.
 
 **Settings window (key F8, `lua.ini`: `[lua] settings_key=F8`)**
@@ -306,7 +318,7 @@ Only `name`, `title` and `cost` are required.
 
 ### 5.2 Your own need (`need_add`, 0.7.0)
 
-A good that citizens buy, with its own level per citizen. The game treats it like clothes: it is on the citizen's shopping list, any shop that has the good on its shelf sells it, its purchase is listed under "Current demands" in the citizen window. (The line "... were unable to get ..." in the residential building only exists for food, in the original too.) fenster.dll 1.2 shows icon and level in the citizen window, in the residential building window and in the population statistics.
+A good that citizens buy, with its own level per citizen. The game treats it like clothes: it is on the citizen's shopping list, any shop that has the good on its shelf sells it, its purchase is listed under "Current demands" in the citizen window. (The line "... were unable to get ..." in the residential building only exists for food, in the original too.) window.dll 1.2 shows icon and level in the citizen window, in the residential building window and in the population statistics.
 
 ```lua
 need_add{
@@ -361,7 +373,7 @@ resource_add{
 
 - The file runs twice: when the game starts (the good is created) and after loading (name, customs, price). Put nothing else into it. **New or changed goods need a restart of the game.**
 - Then: `$PRODUCTION books 0.01` and `$CONSUMPTION` in a building.ini, `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 books` for a shelf in a shop, `need_add{...}` to make citizens want it.
-- Older saves work with new goods, also when their order changes. A save made with the good needs it from then on: without it the game crashes while loading. lua.dll says so beforehand and names the missing goods.
+- Older saves work with new goods, also when their order changes. A save made with the good needs it from then on: without it the game crashes while loading. LuaApiWaR.dll says so beforehand and names the missing goods.
 - A good that is also in `resources.ini` is taken from there.
 
 ### 5.4 Happiness by supply (`happiness_model`, 0.9.0)
@@ -668,9 +680,9 @@ Identified so far: 2 residential · 3 shop · 4 school · 5 storage · 6 factory
 
 ---
 
-## 13. Own windows (`ui`, needs `fenster.dll`)
+## 13. Own windows (`ui`, needs `window.dll`)
 
-`fenster=1` in `tesmioloader.ini`. The windows look like those of the game (title bar, close button, movable by the title bar). Clicks on an own window do not reach the game.
+`window=1` in `tesmioloader.ini`. The windows look like those of the game (title bar, close button, movable by the title bar). Clicks on an own window do not reach the game.
 
 ```lua
 local w = ui.window{ id="info", title="My factory", x=100, y=150, w=420, h=240,
@@ -723,7 +735,7 @@ end)
 
 `key` is the English text exactly as the game shows it (without the colon), or the text id as a number. Numbers and units that the game formats itself cannot be changed this way.
 
-### 13.3 Read and rearrange the game's own windows (0.8.0, fenster.dll 1.4)
+### 13.3 Read and rearrange the game's own windows (0.8.0, window.dll 1.4)
 
 ```lua
 on_window("population", function(win)
@@ -735,7 +747,7 @@ on_building_window(function(b, win) win:insert{ before = "Building maintenance",
 ```
 
 **Windows:** `on_window(name, fn(win))` for the panels of the left bar: `population`, `storage` (Resource status), `trade`, `list` (vehicles and buildings), `lines`, `infrastructure`. `on_building_window(fn(b, win))` for building windows; the same `win` also takes `win:text{}`, `win:button{}` ... at the bottom as before.
-The function runs once each time the window opens. fenster.dll keeps the result and applies it in every frame, so the numbers of the game stay live. `window_refresh(name)` runs the functions again while the window is open.
+The function runs once each time the window opens. window.dll keeps the result and applies it in every frame, so the numbers of the game stay live. `window_refresh(name)` runs the functions again while the window is open.
 
 **A row** is everything the game draws at the same height. Anchors are its text or its picture, never a pixel position:
 

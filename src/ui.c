@@ -1,5 +1,5 @@
 // ui.c - Lua interface "ui" for own windows (included by part_b.c).
-// Drawing and mouse are done by fenster.dll (service "fenster", window_api.h); here is only Lua <-> service.
+// Drawing and mouse are done by window.dll (service "fenster", window_api.h); here is only Lua <-> service.
 //
 //   local w = ui.window{ id="info", title="My factory", x=100, y=150, w=420, h=240, on_close=fn }
 //   w:text{ id="t1", text="Hello", size=20, color=0xFF202020 }       -- without y = next line
@@ -21,7 +21,7 @@ static void U2W(const char* s, wchar_t* out, int n)
     MultiByteToWideChar(CP_UTF8, 0, s, -1, out, n); out[n - 1] = 0;
 }
 static void W2U(const wchar_t* s, char* out, int n) { out[0] = 0; WideCharToMultiByte(CP_UTF8, 0, s, -1, out, n, 0, 0); out[n - 1] = 0; }
-static void NeedUi(lua_State* s) { if (!g_ui) luaL_error(s, "ui not available (fenster.dll missing or off)"); }
+static void NeedUi(lua_State* s) { if (!g_ui) luaL_error(s, "ui not available (window.dll missing or off)"); }
 
 // colour: number 0xAARRGGBB or text "#RRGGBB" / "#AARRGGBB"
 static unsigned ColorArg(lua_State* s, int idx, unsigned def)
@@ -171,7 +171,7 @@ static int w_rect(lua_State* s)  { UiWin* u = CheckWin(s, 1); float x = 0, y = 0
 static int w_tostring(lua_State* s) { UiWin* u = (UiWin*)luaL_checkudata(s, 1, MT_UIWIN); lua_pushfstring(s, "ui.window #%d", u->win); return 1; }
 
 // ---------------------------------------------------------------- replace/hide texts of the game
-// All texts of the game go through C3D_LANGUAGE::GetString(id) (lua.dll is already hooked there for status_text).
+// All texts of the game go through C3D_LANGUAGE::GetString(id) (LuaApiWaR.dll is already hooked there for status_text).
 // Key: text id (number) or the English text itself (exact match). With a building: only
 // when the game fetches the text for this building (building in r14/rdi/rbx/rsi/r15 of the caller).
 #define MAXREPL 2048        // 0.5.13: 2048 texts of 400 characters (before: 256 of 160), lookup by text id instead of through the whole list
@@ -294,7 +294,7 @@ static void UiOpen(lua_State* s)
     lua_setglobal(s, "ui");
 }
 
-// pass clicks from fenster.dll to the Lua callbacks (under g_L, in the game tick or the pause thread)
+// pass clicks from window.dll to the Lua callbacks (under g_L, in the game tick or the pause thread)
 static void UiPoll(void)
 {
     if (!g_ui || !L) return;

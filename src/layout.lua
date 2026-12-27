@@ -1,11 +1,11 @@
--- layout.lua - built into lua.dll (0.8.0): read and rearrange windows of the game. Drawing is done by fenster.dll 1.4 (layout.c).
+-- layout.lua - built into LuaApiWaR.dll (0.8.0): read and rearrange windows of the game. Drawing is done by window.dll 1.4 (layout.c).
 --   on_window("population", function(win) ... end)      window of the game by name; on_building_window(function(b, win) ... end) as before
 --   win:rows{ from=, to=, from_icon=, to_icon= }        read rows -> list { y, x, icon, text, texts, width }, .height
 --   row:place{ x=, y=, width= }                         move a row to another place (y from the first row of the list)
 --   win:bar{ icon=, title=, value= }                    own bar, positioned with place (named windows only)
 --   win:insert{ after=, height=, text=, icon=, value= } own row in between, everything below moves down
 --   win:remove{ from=, to= }                            remove rows, everything below moves up
--- Lua runs once when the window opens; fenster.dll applies the rules on every frame.
+-- Lua runs once when the window opens; window.dll applies the rules on every frame.
 local M, need_list_ = ui.__methods, need_list
 ui.__methods = nil
 local function is_german() local t = game_text and game_text(19047); return t and t:find("Forschungsbaum", 1, true) ~= nil end
@@ -155,7 +155,7 @@ local function run_handlers(name, ud)
   end
   __layout_dirty()
 end
-function __window_open(name, ud) OPENWIN[name] = ud; run_handlers(name, ud) end                      -- called by lua.dll
+function __window_open(name, ud) OPENWIN[name] = ud; run_handlers(name, ud) end                      -- called by LuaApiWaR.dll
 function window_refresh(name) if OPENWIN[name] and OPENWIN[name]:__key() then run_handlers(name, OPENWIN[name]) end end
 
 local function evaluate_v(r)                   -- evaluate functions; true = text changed
@@ -164,7 +164,7 @@ local function evaluate_v(r)                   -- evaluate functions; true = tex
   if r.textfn then local ok, v = pcall(r.textfn); v = ok and tostring(T(v)) or "?"; if not ok and not r.reported then r.reported = true; log("window text: " .. tostring(v)) end; if v ~= r.text then r.text = v; return true end end
 end
 local last_tick = 0
-function __layout_tick(every_second)             -- called by lua.dll: after changes and every second
+function __layout_tick(every_second)             -- called by LuaApiWaR.dll: after changes and every second
   for k, s in pairs(S) do
     if s.ud:__key() ~= k then S[k] = nil
     else

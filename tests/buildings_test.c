@@ -10,6 +10,7 @@ static void Log(const char* f, ...) { va_list a; va_start(a, f); size_t n = strl
 static int ConfigInt(const char* i, const char* s, const char* k, int d) { return g_off && !strcmp(s, "mods") && !strcmp(k, "beta") ? 0 : d; }
 static struct { int (*configInt)(const char*, const char*, const char*, int); void* exeModule; } g_host = { ConfigInt, 0 }, *H = &g_host;
 static char g_dir[MAX_PATH];
+static int LuaIni(const char* s, const char* k, int d) { return ConfigInt("lua.ini", s, k, d); }
 static char* ReadAll(const char* p)
 {
     HANDLE f = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL); if (f == INVALID_HANDLE_VALUE) return 0;

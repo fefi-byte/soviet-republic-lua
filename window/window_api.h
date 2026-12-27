@@ -1,6 +1,6 @@
-// window_api.h - service "fenster" (TesmioLoader provide/consume): own windows for other plugins (lua.dll).
+// window_api.h - service "fenster" (TesmioLoader provide/consume): own windows for other plugins (LuaApiWaR.dll).
 //
-// All functions are thread-safe (game tick, pause thread, drawing thread). fenster.dll draws
+// All functions are thread-safe (game tick, pause thread, drawing thread). window.dll draws
 // on every frame; clicks are collected and fetched with poll().
 // Coordinates: windows in screen pixels (top left), elements relative to the content of the window
 // (below the title bar, with padding).
@@ -8,7 +8,7 @@
 #define FENSTER_API_H
 
 #define FENSTER_SERVICE "fenster"
-#define FENSTER_VERSION 5u         // fenster.dll also registers as 3 and 4 (same start of the table)
+#define FENSTER_VERSION 5u         // window.dll also registers as 3 and 4 (same start of the table)
 
 enum { FE_TEXT = 1, FE_BUTTON, FE_IMAGE, FE_CHECK, FE_BAR };
 
@@ -40,7 +40,7 @@ typedef struct FensterEvent {
 // attached window: add/set/get as usual, the elements appear at the bottom of the building window
 // (coordinates relative to its content column, without y = next line). FEV_BWCLOSE: closed again.
 
-// v4: own needs (lua.dll) - fenster.dll draws icon and value into the citizen window, the residential window and the
+// v4: own needs (LuaApiWaR.dll) - window.dll draws icon and value into the citizen window, the residential window and the
 // population overview. Values 0..1, below 0 = show nothing. Called on the drawing thread.
 typedef struct NeedsView {
     int  (*count)(void);
@@ -53,7 +53,7 @@ typedef struct NeedsView {
 } NeedsView;
 
 // v5: read and rearrange windows of the game (layout.c). FEV_GWOPEN: a named window has opened, elem = number for windowName().
-// Units: window units of the game (screen pixels / scale). fenster.dll finds rows by their icon or the beginning of a text.
+// Units: window units of the game (screen pixels / scale). window.dll finds rows by their icon or the beginning of a text.
 #define LAYOUT_MAX 64
 enum { LR_NONE = 0, LR_PLACE, LR_INSERT, LR_REMOVE, LR_OWN };
 typedef struct LayoutRow { float y, x, bar; char icon[64]; wchar_t text[6][64]; int ntext; } LayoutRow;     // bar = width of the bar, 0 = none

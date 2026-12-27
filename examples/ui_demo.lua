@@ -1,4 +1,4 @@
--- ui_demo.lua: example of an own window (needs fenster.dll)
+-- ui_demo.lua: example of an own window (needs window.dll)
 local count = 0
 
 local w = ui.window{ id = "demo", title = "Lua window", x = 140, y = 200, w = 440, h = 250 }

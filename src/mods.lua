@@ -1,4 +1,4 @@
--- mods.lua - built into lua.dll (0.6.0): separate mods, settings, keys.
+-- mods.lua - built into LuaApiWaR.dll (0.6.0): separate mods, settings, keys.
 --   plugins/lua/mods/<folder>/main.lua   every mod runs in its own environment (own global names, own "data")
 --   include("part.lua")                  another file of the mod, run once, its return value is remembered
 --   mods.<folder>                        what main.lua returns to other mods with return
@@ -6,6 +6,14 @@
 --   on_key("F7", fn)                     key, only while the game is in the foreground
 local load_file, watch_keys = __mod_load, __key_watch
 __mod_load, __key_watch = nil, nil
+
+-- 0.10.0: api_version("0.10") -> true when the plugin is at least this new; api_version() -> "0.10.0"
+function api_version(min)
+  if min == nil then return WRSR_LUA_VERSION end
+  local a, b = {}, {}; for n in tostring(WRSR_LUA_VERSION):gmatch("%d+") do a[#a + 1] = tonumber(n) end; for n in tostring(min):gmatch("%d+") do b[#b + 1] = tonumber(n) end
+  for i = 1, math.max(#a, #b) do local x, y = a[i] or 0, b[i] or 0; if x ~= y then return x > y end end
+  return true
+end
 
 local function is_german() local t = game_text and game_text(19047); return t and t:find("Forschungsbaum", 1, true) ~= nil end
 local function T(v)
@@ -32,7 +40,7 @@ function on_key(keyname, fn)
   if not PRESS_FN[vk] then PRESS_FN[vk] = {}; watch_keys(vk) end
   table.insert(PRESS_FN[vk], fn)
 end
-function __key_pressed(vk)                              -- called by lua.dll
+function __key_pressed(vk)                              -- called by LuaApiWaR.dll
   for _, f in ipairs(PRESS_FN[vk] or {}) do local ok, e = pcall(f); if not ok then log("on_key: " .. tostring(e)) end end
 end
 

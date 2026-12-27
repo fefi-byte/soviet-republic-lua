@@ -252,7 +252,7 @@ static int l_debug_need_people(lua_State* s)                       // first n pe
     int bad = 0; for (int i = 0; i < np; ++i) if (*(int*)v[i] != i) ++bad; snprintf(z, sizeof z, "persons %d, id != index: %d", np, bad); luaL_addstring(&b, z);
     luaL_pushresult(&b); return 1;
 }
-// ---------------------------------------------------------------- display (drawn by fenster.dll)
+// ---------------------------------------------------------------- display (drawn by window.dll)
 static int nv_count(void) { return g_nneed; }
 static int nv_active(int k) { return k < g_nneed && g_need[k].active; }
 static const char* nv_icon(int k) { return g_need[k].icon; }

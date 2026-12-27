@@ -19,12 +19,13 @@
 #define MAXNEED     6           // the seventh slot belongs to happy.c
 #define MAXDEM      7
 typedef struct {
-    char id[32], res[32], icon[96]; wchar_t title[64];
+    char id[32], res[32], icon[96]; wchar_t title[64], missing[64];     // missing: text in the list "Reasons for decrease"
     float amount, gain, decay, want, chance, start, low, unhappy, weight;
     struct { int idx; float ok, fail; } eff[5]; int neff;
     int active; unsigned key; unsigned char* rec;
     float avg; int persons;                                     // recalculated every second
     volatile LONG64 wished, buyers, missed, full; double bought; // since loading
+    struct { volatile LONG n; float loss; } day[2]; int today;      // vain trips today and yesterday, happiness lost by them
 } NeedDef;
 static NeedDef g_need[MAXNEED]; static volatile int g_nneed;
 static void (*g_origSettle)(void*, unsigned char*);
@@ -87,6 +88,15 @@ static void NeedPlan(unsigned char* w, unsigned char* p)
         *(int*)(p + P_NDEM) = ++c; InterlockedIncrement64(&n->wished);
     }
 }
+// a citizen came home without the good: what it costs him (share 0..1), for the display
+static void NeedVain(NeedDef* n, int k, unsigned char* p)
+{
+    float v = NeedGet(p, k), d = 0; if (v < 0) v = n->start;
+    if (g_hp.on) { float ws = 0; for (int i = 0; i < HC_N; ++i) ws += g_hp.wt[i]; for (int i = 0; i < g_nneed; ++i) if (g_need[i].active) ws += g_need[i].weight;
+        if (ws > 0) d = g_hp.speed * 0.01f * g_hp.pt[HP_COMFORT] * n->weight / ws * (1 - Cl01(v / g_hp.full)); }
+    else { for (int i = 0; i < n->neff; ++i) if (n->eff[i].idx == 0) d += n->eff[i].fail; if (v < n->low) d += n->unhappy * (n->low - v) / n->low; }
+    InterlockedIncrement(&n->day[0].n); n->day[0].loss += d;
+}
 // before exe+0x87BE00: settle at the end of the free time
 static void SettleDetour(void* w, unsigned char* p)
 {
@@ -104,7 +114,7 @@ static void SettleDetour(void* w, unsigned char* p)
                 float tot = *(float*)(e + 4), rest = *(float*)e; if (rest < 0) rest = 0; if (!(tot > 0)) break;
                 float f = (tot - rest) / tot; if (f > 1) f = 1;
                 if (f > 0.05f) { float v = NeedGet(p, k); NeedPut(p, k, (v < 0 ? NeedStart(k) : v) + n->gain * f); n->bought += tot * f; InterlockedIncrement64(&n->buyers); }
-                else InterlockedIncrement64(&n->missed);
+                else { InterlockedIncrement64(&n->missed); NeedVain(n, k, p); }
                 break; }
         }
     }
@@ -114,9 +124,10 @@ static void SettleDetour(void* w, unsigned char* p)
 static void NeedTick(void)                                      // game tick, at most once per second
 {
     static DWORD last; if (!g_nneed || GetTickCount() - last < 1000) return; last = GetTickCount();
-    unsigned char** v; int np = NeedPersons(&v);
+    unsigned char** v; int np = NeedPersons(&v), day = Today();
     for (int k = 0; k < g_nneed; ++k) {
-        NeedDef* n = &g_need[k]; unsigned char* r = Resource(n->res);
+        NeedDef* n = &g_need[k]; if (n->today != day) { n->day[1].n = n->day[0].n; n->day[1].loss = n->day[0].loss; n->day[0].n = 0; n->day[0].loss = 0; n->today = day; }
+        unsigned char* r = Resource(n->res);
         if (r != n->rec) { n->rec = r; if (r) LOG("need %s: resource %s found", n->id, n->res); else LOG("need %s: resource %s is gone", n->id, n->res); }
         double s = 0; int c = 0;
         for (int i = 0; i < np; ++i) { if (!v[i] || *(int*)(v[i] + 0x71C)) continue; float x = NeedGet(v[i], k); if (x >= 0) { s += x; ++c; } }
@@ -174,6 +185,7 @@ static void NeedFields(lua_State* s, int t, NeedDef* n)
     lua_getfield(s, t, "active"); if (!lua_isnil(s, -1)) n->active = lua_toboolean(s, -1); lua_pop(s, 1);
     char b[96]; OptStr(s, t, "icon", b, sizeof b); if (b[0]) strcpy(n->icon, b);
     lua_getfield(s, t, "title"); if (lua_isstring(s, -1)) { wchar_t z[64]; z[0] = 0; MultiByteToWideChar(CP_UTF8, 0, lua_tostring(s, -1), -1, z, 64); z[63] = 0; wcscpy(n->title, z); } lua_pop(s, 1);
+    lua_getfield(s, t, "missing"); if (lua_isstring(s, -1)) { wchar_t z[64]; z[0] = 0; MultiByteToWideChar(CP_UTF8, 0, lua_tostring(s, -1), -1, z, 64); z[63] = 0; wcscpy(n->missing, z); } lua_pop(s, 1);
     lua_getfield(s, t, "effects");
     if (lua_istable(s, -1)) { int e = lua_gettop(s), c = 0;
         for (int i = 0; kSt[i]; ++i) { lua_getfield(s, e, kSt[i]);
@@ -207,7 +219,7 @@ static int l_need_set(lua_State* s)
     int k = NeedFind(luaL_checkstring(s, 1)); if (k < 0) return luaL_error(s, "need_set: '%s' does not exist", lua_tostring(s, 1));
     luaL_checktype(s, 2, LUA_TTABLE); NeedDef n = g_need[k]; NeedFields(s, 2, &n);
     NeedDef* d = &g_need[k]; d->amount = n.amount; d->gain = n.gain; d->decay = n.decay; d->want = n.want; d->chance = n.chance; d->start = n.start; d->low = n.low; d->unhappy = n.unhappy; d->weight = n.weight;
-    d->active = n.active; memcpy(d->icon, n.icon, sizeof d->icon); memcpy(d->title, n.title, sizeof d->title); memcpy(d->eff, n.eff, sizeof d->eff); d->neff = n.neff; return 0;
+    d->active = n.active; memcpy(d->icon, n.icon, sizeof d->icon); memcpy(d->title, n.title, sizeof d->title); memcpy(d->missing, n.missing, sizeof d->missing); memcpy(d->eff, n.eff, sizeof d->eff); d->neff = n.neff; return 0;
 }
 static float NeedAvgOf(int k, unsigned char** v, int n, int* cnt) { double s = 0; int c = 0; for (int i = 0; i < n; ++i) { if (!v[i]) continue; float x = NeedGet(v[i], k); if (x >= 0) { s += x; ++c; } } if (cnt) *cnt = c; return c ? (float)(s / c) : -1; }
 // need_info(id[, building]) -> { level, citizens, wished, buyers, missed, full, bought }
@@ -264,6 +276,11 @@ static float nv_person(int k, void* q)
 }
 static float nv_list(int k, void* vec) { unsigned char** v = (unsigned char**)vec; if (k >= g_nneed || !v[0] || v[1] <= v[0]) return -1; return NeedAvgOf(k, (unsigned char**)v[0], (int)((v[1] - v[0]) / 8), 0); }
 static float nv_all(int k) { return k < g_nneed && g_need[k].persons ? g_need[k].avg : -1; }
+static int nv_reason(int k, const wchar_t** text, float* percent, int* cases)
+{
+    if (k >= g_nneed) return 0; NeedDef* n = &g_need[k]; int c = n->day[0].n + n->day[1].n; float l = n->day[0].loss + n->day[1].loss; if (c <= 0) return 0;
+    *text = n->missing[0] ? n->missing : n->title; *percent = l * 100 / c; *cases = c; return *percent > 0.09f;
+}
 static const NeedsView kNeedsView = { nv_count, nv_active, nv_icon, nv_title, nv_person, nv_list, nv_all };
 static void NeedInstall(void)
 {

@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.12.0).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.12.1).
 
 ## Contents
 1. Setup
@@ -317,6 +317,7 @@ A good that citizens buy, with its own level per citizen. The game treats it lik
 need_add{
   id = "furniture",  resource = "furniture",                     -- the good must exist (resources.ini or a good of the game)
   title = { de = "Möbel", en = "Furniture" },  icon = "editor/status_furniture.png",   -- PNG 100 x 100 in media_soviet (vfs)
+  missing = { de = "Keine Möbel bekommen", en = "Unable to get furniture" },         -- line in the list "Reasons for decrease"; without it one is made from the title
   amount = 0.020,       -- tons per purchase and adult, +25 % for each child
   gain   = 0.5,         -- one purchase raises the level by this much (level 0..1)
   decay  = 0.007,       -- loss per round (3.6 days)
@@ -336,6 +337,7 @@ need_add{
 | `need_set(id, {...})` | changes any of the fields while the game runs; `active = false` freezes the need and removes it from the windows |
 | `need_info(id[, building])` | `level`, `citizens`, and since loading `wished`, `buyers`, `missed`, `full` (list already had 7 entries), `bought` (tons); `available` = the good exists. With a building: level of the people there |
 
+- **Shown by itself**, nothing to do in the script: citizen window, residential building, population overview and the happiness tooltip in the top bar (value, and trips in vain of today and yesterday under "Reasons for decrease").
 - Levels are saved as `needs.bin` in the save folder. Children take over the level of their parents. Tourists, prisoners and orphans have no need of their own.
 - A shop needs a shelf for the good: `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 furniture` in the building.ini of a `$TYPE_SHOP`.
 - Create the good itself with `resource_add` (section 5.3).

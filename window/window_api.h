@@ -8,7 +8,7 @@
 #define FENSTER_API_H
 
 #define FENSTER_SERVICE "fenster"
-#define FENSTER_VERSION 5u         // window.dll also registers as 3 and 4 (same start of the table)
+#define FENSTER_VERSION 6u         // window.dll also registers as 3, 4 and 5 (same start of the table)
 
 enum { FE_TEXT = 1, FE_BUTTON, FE_IMAGE, FE_CHECK, FE_BAR };
 
@@ -95,6 +95,8 @@ typedef struct FensterApi {
     int  (*rows)(int win, LayoutRow* out, int max);
     void (*layout)(int win, const LayoutRule* r, int n);
     void (*layoutValue)(int win, int rule, float v);
+    // v6: own needs in the list "Reasons for decrease" of the happiness tooltip. fn: 1 = there is something to show, loss in percent per case
+    void (*needReasons)(int (*fn)(int k, const wchar_t** text, float* percent, int* cases));
 } FensterApi;
 
 #endif

@@ -25,7 +25,7 @@
 #include "tesmio_api.h"
 
 #define TAG "window"
-#define VERSION "1.7"
+#define VERSION "1.8"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -483,8 +483,10 @@ static int g_frameNo; static int g_drawStarted; typedef char (*t_Coll)(void*, co
 static const NeedsView* g_nv; static float* g_nK;   // near the exe: [0] icon spacing in the residential window
 #define GF(rva) (*(float*)(g_exe + (rva)))
 static int NvCount(void) { int n = g_nv ? g_nv->count() : 0, c = 0; for (int k = 0; k < n; k++) c += g_nv->active(k); return c; }
+static void HapStep(void);
 static void NvStep(void)                                       // every frame before the game's windows
 {
+    HapStep();
     if (!g_nK) return; int n = NvCount(), crime = *(int*)(g_exe + 0xA1EF20 + 0x608) != 0;
     g_nK[0] = n != 1 ? 60.0f : crime ? 540.0f / 10 : 515.0f / 9;
     static int loadedN; for (; g_nv && loadedN < g_nv->count(); loadedN++) Tex(g_nv->icon(loadedN));
@@ -525,7 +527,47 @@ static float NvHouse(unsigned char* world, unsigned char* wnd, float x0, float y
     }
     return y;
 }
+// 4. Happiness tooltip of the top bar (exe+0xA5230): 8 values in two columns, the change, the reasons for a decrease. Ours in more rows below the 8
+//    (exe+0xA565B: xmm6 = y of the last row), our reasons after those of the game. The frame is drawn before by the caller: exe+0x345A07 makes it taller.
+static int* g_hapExtra; static int (*g_nvReason)(int, const wchar_t**, float*, int*);
+static int HapGameReasons(unsigned char* w)
+{
+    int n = 0; for (int i = 0; i < 23; ++i) { int c = *(int*)(w + 0x10C14 + 4 * i); if (c > 0 && *(float*)(w + 0x10BB8 + 4 * i) * 100.0f / c > 0.09f) ++n; } return n;
+}
+static int HapOwnReasons(const wchar_t** t, float* p, int* c, int max)
+{
+    int n = 0; if (g_nv && g_nvReason) for (int k = 0; k < g_nv->count() && n < max; ++k) if (g_nv->active(k) && g_nvReason(k, &t[n], &p[n], &c[n]) && t[n] && t[n][0]) ++n; return n;
+}
+static void HapStep(void)                                      // every frame: additional height of the frame in pixels
+{
+    if (!g_hapExtra) return; unsigned char* w = g_exe + 0xA1EF20; float z = GF(0x9DC08C); const wchar_t* t[8]; float p[8]; int c[8];
+    int rows = (NvCount() + 1) / 2, own = g_drawStarted ? HapOwnReasons(t, p, c, 8) : 0;
+    *g_hapExtra = g_drawStarted ? (int)((rows * 50 + own * 20 + (own && !HapGameReasons(w) ? 40 : 0)) * z) : 0;
+}
+static float TextW(void* font, const wchar_t* s)
+{
+    __attribute__((aligned(16))) int r[8] = { 0 }; ((void* (*)(void*, int*, float, float, const wchar_t*, ...))(*(void***)font)[5])(font, r, 0, 0, L"%ls", s); return (float)r[2];
+}
+static float HapCells(unsigned char* w, const int* rc, float y)
+{
+    if (!g_hapExtra || !*g_hapExtra || g_texStale) return y;
+    float z = GF(0x9DC08C), x0 = (float)rc[0]; int n = g_nv->count(), i = 0, rows = (NvCount() + 1) / 2;
+    for (int k = 0; k < n; ++k) { if (!g_nv->active(k)) continue; float v = g_nv->all(k); TexInfo* t = Tex(g_nv->icon(k)); int col = i & 1, row = i / 2 + 1; ++i; if (!t || !t->tex) continue;
+        ((void (*)(void*, float, float, void*, const wchar_t*, float))(g_exe + 0xA3FE0))(w, x0 + (col ? 270 : 60) * z, y + row * 50 * z, t->tex, g_nv->title(k), v < 0 ? 0 : v); }
+    y += rows * 50 * z;
+    const wchar_t* t[8]; float p[8]; int c[8]; int own = HapOwnReasons(t, p, c, 8), game = HapGameReasons(w); if (!own) return y;
+    void *f = *(void**)(g_exe + 0x9DF330), *fh = *(void**)(g_exe + 0x9DF338), *lang = g_exe + 0x9E15A0; typedef const wchar_t* (*t_GS)(void*, int); t_GS gs = (t_GS)Sym("?GetString@C3D_LANGUAGE@@QEAAPEA_WH@Z"); if (!gs || !f || !fh) return y;
+    float x = x0 + 20 * z, q = y + 100 * z, wide = 0;          // 60 to the line "change", 40 to the heading
+    if (!game) e_PrintL(FontMgr(), fh, x, q, 0xFFAA0000, L"%ls:", gs(lang, 0xD2F1));
+    for (int j = 0; j < 23; ++j) { int m = *(int*)(w + 0x10C14 + 4 * j); if (m > 0 && *(float*)(w + 0x10BB8 + 4 * j) * 100.0f / m > 0.09f) { float b = TextW(f, gs(lang, 0xD30F + j)); if (b > wide) wide = b; } }
+    if (!game) for (int j = 0; j < own; ++j) { float b = TextW(f, t[j]); if (b > wide) wide = b; }
+    q += 5 * z + game * 20 * z;
+    for (int j = 0; j < own; ++j) { q += 20 * z; wchar_t a[24], b[24]; _snwprintf(a, 23, L"-%.1f%%", p[j]); a[23] = 0; _snwprintf(b, 23, L"(%dx)", c[j]); b[23] = 0; float xv = x + wide + 20 * z;
+        e_PrintL(FontMgr(), f, x, q, 0xFF000000, L"%ls", t[j]); e_PrintL(FontMgr(), f, xv, q, 0xFFAA0000, L"%ls", a); e_PrintL(FontMgr(), f, xv + TextW(f, a) + 10 * z, q, 0xFFAAAAAA, L"%ls", b); }
+    return y;
+}
 static void api_needs(const NeedsView* v) { g_nv = v; }
+static void api_needReasons(int (*fn)(int, const wchar_t**, float*, int*)) { g_nvReason = fn; }
 #define BB(...) do { static const unsigned char q[] = { __VA_ARGS__ }; memcpy(c + k, q, sizeof q); k += (int)sizeof q; } while (0)
 #define REL(t) do { long long r = (unsigned char*)(t) - (st + k + 4); if (r != (int)r) ok = 0; int r4 = (int)r; memcpy(c + k, &r4, 4); k += 4; } while (0)
 #define CALL(f) do { BB(0x48,0xB8); unsigned long long a = (unsigned long long)(f); memcpy(c + k, &a, 8); k += 8; BB(0xFF,0xD0); } while (0)
@@ -556,11 +598,29 @@ static void PatchNeeds(void)
     }
     LOG("needs: shown in citizen window and residential window");
 }
+static void PatchHappy(void)
+{
+    static const unsigned char sA[11] = { 0x44,0x0F,0x28,0xC7, 0x48,0x8B,0x87,0xD0,0x17,0x01,0x00 }, sB[9] = { 0x0F,0x28,0x45,0x90, 0x66,0x0F,0x7F,0x45,0x20 }, sC[8] = { 0x48,0x8B,0xC4,0x55,0x56,0x57,0x41,0x54 };
+    unsigned char *a = g_exe + 0xA565B, *b = g_exe + 0x345A07; DWORD old; int ok = 1, k = 0;
+    if (!H->readablePtr(a, 11) || memcmp(a, sA, 11) || !H->readablePtr(b, 9) || memcmp(b, sB, 9) || memcmp(g_exe + 0xA5230, sC, 8)) { LOG("needs: happiness tooltip looks different - not shown there"); return; }
+    unsigned char *st = (unsigned char*)H->allocNear(g_exe + 0x200000, 160), c[160]; if (!st || !VirtualProtect(st, 160, PAGE_EXECUTE_READWRITE, &old)) { LOG("needs: no memory near the exe (tooltip)"); return; }
+    memset(c, 0xCC, sizeof c); memset(c, 0, 16);                                               // [0] additional height
+    k = 16; BB(0x48,0x89,0xF9, 0x48,0x89,0xDA, 0x0F,0x28,0xD6); CALL(HapCells); BB(0x0F,0x28,0xF0);              // rdi world, rbx frame, xmm6 y
+    memcpy(c + k, sA, 11); k += 11; BB(0xE9); REL(a + 11);
+    int at = k = (k + 15) & ~15; BB(0x8B,0x05); REL(st); BB(0x01,0x45,0x9C);                      // add [rbp-64h] (lower edge), height
+    memcpy(c + k, sB, 9); k += 9; BB(0xE9); REL(b + 9);
+    if (!ok || k > 160) { LOG("needs: memory too far from the exe (tooltip)"); return; }
+    memcpy(st, c, 160); FlushInstructionCache(GetCurrentProcess(), st, 160); g_hapExtra = (int*)st;
+    const struct { unsigned char *p, *t; int n; } J[2] = { { a, st + 16, 11 }, { b, st + at, 9 } };
+    for (int i = 0; i < 2; ++i) { unsigned char j[11]; memset(j, 0x90, 11); int r = (int)(J[i].t - (J[i].p + 5)); j[0] = 0xE9; memcpy(j + 1, &r, 4);
+        if (!VirtualProtect(J[i].p, J[i].n, PAGE_EXECUTE_READWRITE, &old)) continue; memcpy(J[i].p, j, J[i].n); VirtualProtect(J[i].p, J[i].n, old, &old); FlushInstructionCache(GetCurrentProcess(), J[i].p, J[i].n); }
+    LOG("needs: shown in the happiness tooltip");
+}
 #undef BB
 #undef REL
 #undef CALL
 static const FensterApi kApi = { api_window, api_remove, api_show, api_visible, api_title, api_rect, api_getRect, api_serial,
-                                 api_find, api_add, api_set, api_get, api_findElem, api_clearAll, api_poll, api_drawingBuilding, api_openResearchTree, api_needs, api_windowName, api_rows, api_layout, api_layoutValue };
+                                 api_find, api_add, api_set, api_get, api_findElem, api_clearAll, api_poll, api_drawingBuilding, api_openResearchTree, api_needs, api_windowName, api_rows, api_layout, api_layoutValue, api_needReasons };
 
 // ---------------------------------------------------------------- 1.1: research tree (window kind 0x22)
 // The tree (exe+0x837310 -> 0x835230) is redrawn every frame; the game prints each year ($YEAR) five times, also for
@@ -904,7 +964,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another window.dll is already running - this one (%s) stays off", VERSION); return 1; }
     }
     InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_fontLock);
-    H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older LuaApiWaR.dll
+    H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 5u, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older LuaApiWaR.dll
     return 0;
 }
 #define IAT(sym, det, orig, label) ok &= H->patchIat(H->exeModule, C3D, sym, (void*)(det), (void**)&(orig), label) ? 1 : 0
@@ -935,7 +995,7 @@ __declspec(dllexport) int TsmPluginStart(void)
     g_ready = 1;
     PatchUniWindow(); PatchOver();
     PatchTreeYears();
-    e_Coll = (t_Coll)Sym("?Collision@C3D_PANEL2D@@QEAA_NVC3DVECTOR3@@MM@Z"); PatchNeeds(); g_uok = UInstall();
+    e_Coll = (t_Coll)Sym("?Collision@C3D_PANEL2D@@QEAA_NVC3DVECTOR3@@MM@Z"); PatchNeeds(); PatchHappy(); g_uok = UInstall();
     LOG("ready - service \"%s\" v%u, drawing after exe+%X", FENSTER_SERVICE, FENSTER_VERSION, RVA_LAST_PAT);
     return 0;
 }

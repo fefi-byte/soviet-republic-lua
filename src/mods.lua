@@ -20,10 +20,11 @@ local function T(v)
   if type(v) ~= "table" then return v end
   return is_german() and v.de or v.en or v.de or ""
 end
--- 0.7.0: title of need_add/need_set may be { de=, en= }
+-- 0.7.0: title and missing of need_add/need_set may be { de=, en= }
 for _, f in ipairs{ "need_add", "need_set" } do
   local c = _G[f]
-  if c then _G[f] = function(...) local a = table.pack(...); local t = a[a.n]; if type(t) == "table" and type(t.title) == "table" then local n = {}; for k, v in pairs(t) do n[k] = v end; n.title = T(t.title); a[a.n] = n end; return c(table.unpack(a, 1, a.n)) end end
+  if c then _G[f] = function(...) local a = table.pack(...); local t = a[a.n]; if type(t) == "table" then local n = {}; for k, v in pairs(t) do n[k] = v end; n.title = T(t.title); n.missing = T(t.missing)
+      if n.title and not n.missing then n.missing = (is_german() and "Nicht bekommen: " or "Unable to get: ") .. n.title end; a[a.n] = n end; return c(table.unpack(a, 1, a.n)) end end
 end
 local function part_of(name) data[name] = type(data[name]) == "table" and data[name] or {}; return data[name] end
 

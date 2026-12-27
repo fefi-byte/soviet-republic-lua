@@ -858,7 +858,7 @@ static int l_game_text(lua_State* s)
     lua_pushstring(s, u); return 1;
 }
 // debug_research_raw(name) -> hex of the first RS_STRIDE bytes (tests only)
-// building_types("pattern") -> names of all loaded building types that contain the pattern (0.5.3)
+// building_types("pattern") -> names of all loaded building types that contain the pattern (0.5.3); several patterns with |
 static int l_building_types(lua_State* s)
 {
     const char* m = luaL_optstring(s, 1, "");
@@ -868,7 +868,8 @@ static int l_building_types(lua_State* s)
     for (unsigned char* t = tb; t < te; t += 0xE98) {
         if (!rd(t, 0x100)) continue;
         char nm[257]; memcpy(nm, t, 256); nm[256] = 0;
-        if (nm[0] && strstr(nm, m)) { lua_pushstring(s, nm); lua_rawseti(s, -2, ++i); }
+        int fits = !*m; for (const char* q = m; *q && !fits; ) { char w[128]; size_t l = strcspn(q, "|"); if (l && l < sizeof w) { memcpy(w, q, l); w[l] = 0; fits = strstr(nm, w) != 0; } q += l; if (*q) ++q; }
+        if (nm[0] && fits) { lua_pushstring(s, nm); lua_rawseti(s, -2, ++i); }
     }
     return 1;
 }
@@ -1119,7 +1120,7 @@ static char* ReadAll(const char* p)
     if (t && ReadFile(f, t, n, &r, NULL) && r == n) t[r] = 0; else { free(t); t = 0; }
     CloseHandle(f); return t;
 }
-#include "buildings.c"
+#include "mods_find.c"
 // 0.9.2: a mod may bring a whole research.ini of its own: mods\\<mod>\\media_soviet\\research\\research.ini (the first one counts)
 static int ModResearchIni(char* out, size_t n)
 {
@@ -1543,12 +1544,19 @@ static void LabInstall(void)
 }
 
 // ---------------------------------------------------------------- 0.5.11: tie researches to a building
-// research_only("wr_", "9100000700/"): researches whose name starts like this are only offered in buildings (kind 27) whose type name starts like that -
+// Building type by pattern: "3856890137/" = type name starts like this, "/my_lab" = ends like this (whatever number the workshop item has), several with |
+static int TypeFits(const char* n, const char* pat)
+{
+    size_t ln = strlen(n);
+    while (*pat) { size_t l = strcspn(pat, "|"); if (l && (*pat == '/' ? ln >= l && !strncmp(n + ln - l, pat, l) : !strncmp(n, pat, l))) return 1; pat += l; if (*pat) ++pat; }
+    return 0;
+}
+// research_only("wr_", "/my_lab"): researches whose name starts like this are only offered in buildings (kind 27) whose type name fits that -
 // there from all fields; these buildings offer nothing else. Hook at exe+0x315A50(world, building): fills the list
 // "Available research" world +0x11830 (vector of pointers). Conditions as in the original: +0x11C unlocked, +0x120 < 1, +0x128 free, +0x118 year.
 #define RVA_AVAILRES 0x315A50u
 typedef void (*t_Avail)(unsigned char* w, unsigned char* b);
-static t_Avail g_origAvail; static struct { char pre[48], typeEnd[64]; } g_ronly[128]; static int g_nRonly;      // 0.5.13: a name with ! at the end = exactly this name
+static t_Avail g_origAvail; static struct { char pre[48], typeEnd[256]; } g_ronly[128]; static int g_nRonly;      // 0.5.13: a name with ! at the end = exactly this name
 static struct { char name[64]; int n; char needs_[6][64]; } g_rreq[256]; static int g_nRreq;   // 0.5.13: research_requires
 static int RonlyRes(const char* n)
 {
@@ -1571,7 +1579,7 @@ static void AvailDetour(unsigned char* w, unsigned char* b)
     g_origAvail(w, b);
     unsigned char* t = b ? TypeOf(b) : 0; if ((!g_nRonly && !g_nRreq) || !t || Kind(t) != 27) return;
     const char* n = TName(t); int ownRooms = 0;
-    for (int i = 0; i < g_nRonly; ++i) if (!strncmp(n, g_ronly[i].typeEnd, strlen(g_ronly[i].typeEnd))) ownRooms = 1;
+    for (int i = 0; i < g_nRonly; ++i) if (TypeFits(n, g_ronly[i].typeEnd)) ownRooms = 1;
     unsigned char*** v = (unsigned char***)(w + 0x11830); unsigned char** r = (unsigned char**)(w + 0x11818);
     if (!ownRooms) {                                                                    // other buildings: take out the tied researches
         unsigned char** z = v[0]; for (unsigned char** q = v[0]; q < v[1]; ++q) if (RonlyRes((char*)*q) < 0 && !RreqMissing(w, (char*)*q)) *z++ = *q;
@@ -1579,7 +1587,7 @@ static void AvailDetour(unsigned char* w, unsigned char* b)
     }
     v[1] = v[0]; int curYear = *(int*)(w + 0x5BC);
     for (unsigned char* q = r[0]; q + 0x138 <= r[1]; q += 0x138) {
-        int i = RonlyRes((char*)q); if (i < 0 || strncmp(n, g_ronly[i].typeEnd, strlen(g_ronly[i].typeEnd))) continue;
+        int i = RonlyRes((char*)q); if (i < 0 || !TypeFits(n, g_ronly[i].typeEnd)) continue;
         if (!q[0x11C] || *(float*)(q + 0x120) >= 1.0f || *(void**)(q + 0x128) || (*(int*)(q + 0x118) >= 1 && *(int*)(q + 0x118) > curYear) || RreqMissing(w, (char*)q)) continue;
         if (v[1] == v[2]) ((void (*)(void*))(g_exe + 0x41E0))(v);                   // room as in the original (grows by one entry)
         if (v[1] == v[2]) break;
@@ -1594,7 +1602,7 @@ static void AvailInstall(void)
 static int l_research_only(lua_State* s)
 {
     const char* a = luaL_checkstring(s, 1), *b = luaL_checkstring(s, 2);
-    if (!g_origAvail || !a[0] || !b[0] || !strcmp(a, "!") || strlen(a) > 47 || strlen(b) > 63 || g_nRonly == 128) { lua_pushboolean(s, 0); return 1; }
+    if (!g_origAvail || !a[0] || !b[0] || !strcmp(a, "!") || strlen(a) > 47 || strlen(b) > 255 || g_nRonly == 128) { lua_pushboolean(s, 0); return 1; }
     for (int i = 0; i < g_nRonly; ++i) if (!strcmp(g_ronly[i].pre, a) && !strcmp(g_ronly[i].typeEnd, b)) { lua_pushboolean(s, 1); return 1; }
     strcpy(g_ronly[g_nRonly].pre, a); strcpy(g_ronly[g_nRonly].typeEnd, b); ++g_nRonly; lua_pushboolean(s, 1); return 1;
 }
@@ -1634,7 +1642,7 @@ static int l_research_material_state(lua_State* s)
 }
 
 // ---------------------------------------------------------------- 0.5.8: the game's storage display in windows that have none in the original
-// show_storage("9100000700/" [, false]): buildings of kind 27 (university, labs) whose type name starts like this show their storages with
+// show_storage("/my_lab" [, false]): buildings of kind 27 (university, labs) whose type name fits (TypeFits) show their storages with
 // the same function as factories (exe+0x73CDB0). Inserted before the common end of the windows exe+0x72AC60 (power, water, ...);
 // conditions and call as in the factory window exe+0x7DBA70..0x7DBCF5.
 #define RVA_WINFOOT  0x72AC60u
@@ -1646,13 +1654,13 @@ typedef int (*t_StorName)(int cls, int kind);
 typedef void (*t_PrintL)(void* fm, void* font, float x, float y, unsigned col, const wchar_t* fmt, ...);
 typedef const wchar_t* (*t_GetStr)(void* lang, int id);
 static t_WinFoot g_origWinFoot; static t_PrintL g_printL; static t_GetStr g_getStr;
-static char g_showStor[8][64]; static int g_nShowStor;
+static char g_showStor[8][256]; static int g_nShowStor;
 static void WinFootDetour(unsigned char* w, unsigned char* wnd, float* x, float* y)
 {
     unsigned char* b = g_nShowStor && wnd ? *(unsigned char**)(wnd + 0x240) : 0;
     if (b && *(int*)(wnd + 0x248) == 0 && !UnderConstruction(b)) {
         unsigned char* t = TypeOf(b); const char* n = t ? TName(t) : ""; int an = 0;
-        if (t && Kind(t) == 27) for (int i = 0; i < g_nShowStor; ++i) if (!strncmp(n, g_showStor[i], strlen(g_showStor[i]))) an = 1;
+        if (t && Kind(t) == 27) for (int i = 0; i < g_nShowStor; ++i) if (TypeFits(n, g_showStor[i])) an = 1;
         unsigned char** sv = (unsigned char**)(b + B_STORAGES);
         if (an && rd(sv, 16) && sv[0] && sv[1] > sv[0] && sv[1] - sv[0] <= ST_STRIDE * 64) {
             float dpi = *(float*)(g_exe + 0x9DC08C); void* font = *(void**)(g_exe + 0x9DF338), *fm = g_exe + 0x9E0FC0, *lang = g_exe + 0x9E15A0;
@@ -1689,7 +1697,7 @@ static void StorageWinInstall(void)
 static int l_show_storage(lua_State* s)
 {
     const char* p = luaL_checkstring(s, 1); int an = lua_isnoneornil(s, 2) || lua_toboolean(s, 2);
-    if (!g_origWinFoot || !p[0] || strlen(p) > 63) { lua_pushboolean(s, 0); return 1; }
+    if (!g_origWinFoot || !p[0] || strlen(p) > 255) { lua_pushboolean(s, 0); return 1; }
     int i = 0; while (i < g_nShowStor && strcmp(g_showStor[i], p)) ++i;
     if (an && i == g_nShowStor) { if (i == 8) { lua_pushboolean(s, 0); return 1; } strcpy(g_showStor[g_nShowStor++], p); }
     if (!an && i < g_nShowStor) { memmove(g_showStor[i], g_showStor[i + 1], (g_nShowStor - i - 1) * sizeof g_showStor[0]); --g_nShowStor; }

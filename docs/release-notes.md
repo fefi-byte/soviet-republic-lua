@@ -35,9 +35,9 @@ New: a small waterworks for the first town, the events of the game under your co
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through
 
-**Mods with buildings, mods from the Steam workshop**
-- a mod folder may contain its buildings (`media_soviet/workshop_wip/<number>/`), nothing has to be copied by hand any more
-- mods in subscribed workshop items (`<item>/plugins/lua/mods/<mod>/`) are found
+**Mods from the Steam workshop**
+- mods in workshop items (`<item>/plugins/lua/mods/<mod>/`) are found; buildings lie in the item as usual
+- `research_only` and `show_storage` also take the end of a type name (`"/my_lab"`), so the number of the item does not matter
 
 **Vehicle types**
 - `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all

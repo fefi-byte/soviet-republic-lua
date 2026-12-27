@@ -4,7 +4,7 @@
 -- after loading (texts, material, place, effect). WR_LIVE tells which; functions in active/done only run in the game.
 local CATEGORY = { technical = "$TYPE_TECHNICAL", medical = "$TYPE_MEDICAL", soviet = "$TYPE_SOVIET", space = "$TYPE_SPACE" }
 local DEFAULT_PIC = { technical = "engineering_1", medical = "preventive_medicine", soviet = "broadcasting_intro", space = "space_sputnik" }
-local PLACE_OF = { academy = "9100000700/" }
+local PLACE_OF = { academy = "/akademie|/labor_unitest|/labor_unimedizin|/labor_unisozial|/labor_ingenieur|/labor_sozial|/labor_medizin" }
 local KNOWN_FIELD = { name = 1, title = 1, description = 1, category = 1, cost = 1, year = 1, after = 1, material = 1, place = 1, unlocks = 1, icon = 1,
   rules = 1, active = 1, done = 1 }
 local ROWLIST, BY_NAME = {}, {}
@@ -116,8 +116,8 @@ local function in_game(d)
   end
   local where = d.place and (PLACE_OF[d.place] or d.place)
   if where and #building_types(where) == 0 then
-    log("research_add '" .. d.name .. "': " .. (d.place == "academy" and "it needs the academy (workshop building 9100000700), which is not installed"
-      or "there is no building type '" .. where .. "'") .. " - no building offers this research. Set place = \"<beginning of a building type with storage>\"")
+    log("research_add '" .. d.name .. "': " .. (d.place == "academy" and "it needs the academy of W&R++ Five-Year Plan, which is not installed"
+      or "there is no building type '" .. where .. "'") .. " - no building offers this research. Set place = \"/<folder of a building with storage>\"")
   end
   if d.place and not research_only(d.name .. "!", PLACE_OF[d.place] or d.place) then log("research_add '" .. d.name .. "': place not set") end
   if d.material and next(d.material) and not research_material(d.name, d.material) then log("research_add '" .. d.name .. "': unknown resource in material") end

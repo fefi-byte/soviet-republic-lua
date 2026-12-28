@@ -538,6 +538,7 @@ on_weather(function(e) if e.name == "snow" and e.started then ... end end)     -
 
 - Rain does not fall in winter, snow only in winter and not in the desert, the tropics and dry land.
 - The game has a cycle of 13 days with one night of about three days. It does not rain during sunset and night; rain that was started goes on in the morning if it has days left.
+- Works together with the plugin Calendar Synchronizer (`daynight.dll`) and follows its days and nights (from 0.13.3; before, one switched the other off).
 - What was started goes on after loading. `game_value` has to be set again like all of them.
 - While it snows, the roads fill up within a day. Snow on the roads slows down vehicles, rain does not. The snow on the roads stays until it is cleared or spring comes.
 - Example with buttons in the settings window, a snowstorm and a cold wave: `examples/mods/weather`.

@@ -9,12 +9,13 @@
 #define W_DAY 0x5B8
 #define W_YEAR 0x5BC
 #define LOG(...) (printf(__VA_ARGS__), puts(""))
-typedef unsigned DWORD; enum { PAGE_READWRITE };
+typedef unsigned DWORD; enum { PAGE_READWRITE, PAGE_EXECUTE_READWRITE };
 static unsigned char g_exe[8], g_w[0x20000]; static unsigned char* World(void) { return g_w; }
 static int rd(const void* p, size_t n) { (void)n; return p != 0; }
 static void RdFlush(void) {} static void NeedGame(lua_State* s) { (void)s; }
 enum { GV_RAIN, GV_SNOW, GV_TEMP, GV_N }; static struct { float val; int ok; } g_gv[GV_N] = { { 1 }, { 1 }, { 0 } };
 static float GvRnd(void) { return (rand() >> 4) % 100000 / 100000.f; }
+static int GvJump(unsigned a, unsigned char* s, unsigned char* c, int k, int n) { (void)a; (void)s; (void)c; (void)n; return k > 0 && k < 80; }
 static int GvSig(unsigned a, const void* s, int n) { (void)a; (void)s; (void)n; return 1; } static int MedPoke(unsigned char* a, const void* d, int n) { (void)a; (void)d; (void)n; return 1; }
 static int VirtualProtect(void* a, size_t n, int p, DWORD* o) { (void)a; (void)n; (void)p; (void)o; return 1; }
 static int g_climate; static lua_State* L; typedef void (*PushArg)(void*); static int g_ev[4];
@@ -29,7 +30,7 @@ static void TestSky(unsigned char* w, int to) { (void)w; g_sky = to; } static vo
 #define F(o) (*(float*)(g_w + (o)))
 static void OrigSky(unsigned char* w, char init)            // exe+0x3527F0, normal climate
 {
-    (void)init; if (!I(WX_DAYNIGHT)) return; int sky = I(WX_SKY), to = sky, ph = I(W_DAY) % 13, d = I(W_DAY); float c = F(WX_CLOCK);
+    if (!I(WX_DAYNIGHT)) return; if (WxSkyStep(w, init)) return; int sky = I(WX_SKY), to = sky, ph = I(W_DAY) % 13, d = I(W_DAY); float c = F(WX_CLOCK);
     if (c == 0 && sky == 3) to = 0; if (ph == 6 || ph == 9) to = 1; else if (ph == 7 || ph == 8) to = 2; if (ph == 10) to = 0;
     if (ph <= 5 && d > 53 && d < 325 && d != 247) { if (c == 0 && sky == 0) { if (rand() % 8 == 1 || w[WX_FORCE]) { to = 3; w[WX_FORCE] = 0; } } else if (c - g_dt < 40 && c > 40 && sky == 3) to = 0; }
     F(WX_NIGHT) = ph == 7 || ph == 8; if (to != sky) { g_sky = to; I(WX_SKY) = to; }
@@ -43,12 +44,19 @@ static void OrigSeason(unsigned char* w, char init)         // exe+0x5F7970
     if ((F(WX_SNOWT) -= g_dt) <= 0 && I(WX_SEASON) == 3) { F(WX_SNOWT) = 30 + rand() % 20; I(WX_SNOW) = rand() % 8; }
     if (I(WX_SNOW) == 1 && ((int)(F(WX_CLOCK) / 5.4545f) != (int)((F(WX_CLOCK) - g_dt) / 5.4545f))) TestRoad(g_w, 30);
 }
-static void Frame(void) { F(WX_CLOCK) += g_dt; if (F(WX_CLOCK) >= 60) { F(WX_CLOCK) = 0; if (++I(W_DAY) >= 365) { I(W_DAY) = 0; I(W_YEAR)++; } } SkyDetour(g_w, 0); SeasonDetour(g_w, 0); WxTick(g_w); }
+static int g_dn, g_dnPhase;                                   // daynight.dll: one cycle of 13 phases per day, its own day and clock during the call
+static void Sky(unsigned char* w, char init)
+{
+    if (!g_dn) { OrigSky(w, init); return; }
+    int day = I(W_DAY), ph; float t = F(WX_CLOCK), u = t / 60 * 13; ph = (int)u; if (ph > 12) ph = 12; int d = day - day % 13 + ph; float c = (u - ph) * 60; if (ph != g_dnPhase) c = 0; g_dnPhase = ph;
+    I(W_DAY) = d; F(WX_CLOCK) = c; OrigSky(w, init); I(W_DAY) = day; F(WX_CLOCK) = t;
+}
+static void Frame(void) { F(WX_CLOCK) += g_dt; if (F(WX_CLOCK) >= 60) { F(WX_CLOCK) = 0; if (++I(W_DAY) >= 365) { I(W_DAY) = 0; I(W_YEAR)++; } } Sky(g_w, 0); SeasonDetour(g_w, 0); WxTick(g_w); }
 static void Days(double n) { for (long i = 0; i < (long)(n * 60 / g_dt); ++i) Frame(); }
-static void World_(int day) { memset(g_w, 0, sizeof g_w); I(W_DAY) = day; I(W_YEAR) = 1960; I(WX_SEASONS) = I(WX_DAYNIGHT) = 1; SkyDetour(g_w, 1); SeasonDetour(g_w, 1); WxReset(); memset(g_ev, 0, sizeof g_ev); }
+static void World_(int day) { memset(g_w, 0, sizeof g_w); I(W_DAY) = day; I(W_YEAR) = 1960; I(WX_SEASONS) = I(WX_DAYNIGHT) = 1; Sky(g_w, 1); SeasonDetour(g_w, 1); WxReset(); memset(g_ev, 0, sizeof g_ev); }
 static int bad; static void Ok(int c, const char* t) { printf("%s  %s\n", c ? "ok   " : "WRONG", t); bad += !c; }
 static const char* Do(const char* code) { static char r[200]; lua_settop(L, 0); if (luaL_dostring(L, code)) snprintf(r, sizeof r, "error %s", lua_tostring(L, -1)); else snprintf(r, sizeof r, "%s", luaL_tolstring(L, 1, 0)); return r; }
-static int Hook(void* a, void* d, void** o, const void* s, size_t n, const char* t) { (void)a; (void)s; (void)n; (void)t; *o = d == (void*)SkyDetour ? (void*)OrigSky : (void*)OrigSeason; return 1; }
+static int Hook(void* a, void* d, void** o, const void* s, size_t n, const char* t) { (void)a; (void)s; (void)n; (void)t; (void)d; *o = (void*)OrigSeason; return 1; }
 static void* Near(void* a, size_t n) { (void)a; (void)n; static float m[16]; return m; }
 static int Count(int kind, float often, int years) { World_(60); g_gv[kind ? GV_SNOW : GV_RAIN].val = often; Days(365.0 * years); g_gv[GV_RAIN].val = g_gv[GV_SNOW].val = 1; return g_ev[kind | 2]; }
 int main(void)
@@ -69,5 +77,7 @@ int main(void)
     World_(100); g_gv[GV_TEMP].val = -15; Days(1); Ok(F(WX_TEMP) < -4 && F(WX_TEMP) > -6, "colder"); Days(5); Ok(F(WX_TEMP) < -4 && F(WX_TEMP) > -6, "stays colder, not more and more"); g_gv[GV_TEMP].val = 0; Days(1); Ok(F(WX_TEMP) > 9 && F(WX_TEMP) < 11, "back to normal");
     World_(100); I(WX_DAYNIGHT) = 0; Do("return start('rain', 1)"); Days(0.5); Ok(I(WX_SKY) == 3, "rain without day and night"); Days(0.6); Ok(I(WX_SKY) == 0, "ends too");
     World_(100); g_w[WX_FIXED] = 1; Do("return start('rain', 1)"); Days(0.2); Ok(g_wx.rainOn == 0, "fixed sky of the game is left alone");
+    g_dn = 1; g_dt = 0.02f; World_(130); g_gv[GV_RAIN].val = 0; Frame(); Do("return start('rain', 3)"); Days(0.2); Ok(I(WX_SKY) == 3, "with daynight.dll: rain at once"); Days(0.45); Ok(I(WX_SKY) == 2 && F(WX_NIGHT) == 1, "night within the same day"); Days(0.5); Ok(I(WX_SKY) == 3, "rain again the next morning");
+    Days(1); Ok(g_wx.rain > g_wx.now && I(WX_SKY) == 3, "days are those of the calendar"); Days(1); Ok(I(WX_SKY) != 3 && g_wx.rain < g_wx.now, "and it ends after three of them"); g_gv[GV_RAIN].val = 8; memset(g_ev, 0, sizeof g_ev); Days(20); Ok(g_ev[2] > 30, "rolled several times a day"); g_dn = 0; g_dt = 0.25f;
     puts(bad ? "FAILED" : "all passed"); return bad != 0;
 }

@@ -9,9 +9,12 @@
 // none of it is in the save of the game, so mods.lua keeps the moment in data.__weather.
 enum { WX_CLOCK = 0x5C4, WX_FORCE = 0x5C8, WX_SEASONS = 0x5E8, WX_DAYNIGHT = 0x5EC, WX_ROADNEW = 0x60C, WX_SEASON = 0xE4C, WX_SNOW = 0xE50, WX_SNOWT = 0xE54, WX_TEMP = 0xE58, WX_TEMPTO = 0xE5C, WX_TEMPT = 0xE60,
     WX_SKY = 0xEA0, WX_NIGHT = 0xEA4, WX_FIXED = 0x10C0 };
-static void (*g_origSky)(unsigned char* w, char init); static void (*g_origSeason)(unsigned char* w, char init);
+// 0.13.3: the sky function is not hooked at its beginning but inside, at 0x352815. Its first bytes stay as they are, so that other plugins can hook it too:
+// daynight.dll (Calendar Synchronizer) does and calls it with a day and clock of its own, one cycle of day and night per day of the calendar. We are then
+// called with these, so phases, night and the roll for rain follow its cycle. How long a weather goes on is measured by the real calendar (g_wx.now).
+static void (*g_origSeason)(unsigned char* w, char init);
 static float* g_wxClock;                    // near the exe: the clock the drops of rain look at
-static struct { double rain, snow; int rainOn, snowOn, rainStop, snowStop, seen; float temp; int ok, drops; } g_wx = { .seen = -1 };      // rain, snow: until when
+static struct { double now, rain, snow; int rainOn, snowOn, rainStop, snowStop, seen, forced; float temp; int ok, drops; } g_wx = { .seen = -1 };      // rain, snow: until when
 static float WF(unsigned char* w, int o) { return *(float*)(w + o); }
 static int WI(unsigned char* w, int o) { return *(int*)(w + o); }
 static double WxNow(unsigned char* w) { return (double)WI(w, W_YEAR) * 365 + WI(w, W_DAY) + WF(w, WX_CLOCK) / 60.0; }
@@ -31,34 +34,37 @@ static void WxSky(unsigned char* w, int to)
     #endif
     *(int*)(w + 0x5C0) = 0; *(int*)(w + WX_SKY) = to;
 }
-static void SkyDetour(unsigned char* w, char init)
+// inside the sky function, before it decides anything. 1 = done, the game leaves the function; 0 = the game goes on
+__attribute__((used)) int WxSkyStep(unsigned char* w, int init)
 {
+    if (g_wx.forced) { g_wx.forced = 0; w[WX_FORCE] = 0; }                                             // our roll of the last frame, if the game did not use it
     if (init) { g_wx.rain = g_wx.snow = 0; g_wx.rainOn = g_wx.snowOn = g_wx.rainStop = g_wx.snowStop = 0; }
     float clock = WF(w, WX_CLOCK); if (g_wxClock) *g_wxClock = clock;
-    if (init || w[WX_FIXED]) { g_origSky(w, init); return; }
+    if (init || w[WX_FIXED]) return 0;
     int phase = WI(w, W_DAY) % 13, daytime = phase < 6 || phase > 10 || !WI(w, WX_DAYNIGHT);
-    if (g_wx.rainStop) { g_wx.rainStop = 0; g_wx.rain = 0; if (WI(w, WX_SKY) == 3 && !g_wx.rainOn) { WxSky(w, 0); return; } }
-    if (g_wx.rain > WxNow(w) && !WxWinter(w) && daytime) {
+    if (g_wx.rainStop) { g_wx.rainStop = 0; g_wx.rain = 0; if (WI(w, WX_SKY) == 3 && !g_wx.rainOn) { WxSky(w, 0); return 1; } }
+    if (g_wx.rain > g_wx.now && !WxWinter(w) && daytime) {
         if (WI(w, WX_SKY) != 3) WxSky(w, 3);
-        *(float*)(w + WX_NIGHT) = 0; g_wx.rainOn = 1; if (g_wxClock) *g_wxClock = 20; return;
+        *(float*)(w + WX_NIGHT) = 0; g_wx.rainOn = 1; if (g_wxClock) *g_wxClock = 20; return 1;
     }
-    if (g_wx.rainOn) { g_wx.rainOn = 0; if (daytime && WI(w, WX_SKY) == 3) { WxSky(w, 0); return; } }   // in the evening the game changes the sky itself
+    if (g_wx.rainOn) { g_wx.rainOn = 0; if (daytime && WI(w, WX_SKY) == 3) { WxSky(w, 0); return 1; } }   // in the evening the game changes the sky itself
     float often = g_gv[GV_RAIN].val;
     if (often != 1 && clock == 0 && WI(w, WX_SKY) == 0 && phase < 6 && WI(w, WX_DAYNIGHT) && !w[WX_FORCE]) {             // the moment in which the game rolls
         int day = WI(w, W_DAY), wet = WxClimate() == 2 && WI(w, WX_SEASONS) && (day <= 50 || day > 326);
-        if (GvRnd() >= (wet ? 0.5f : 0.125f) * often) return;
-        w[WX_FORCE] = 1; g_origSky(w, init); w[WX_FORCE] = 0; return;
+        if (GvRnd() >= (wet ? 0.5f : 0.125f) * often) return 1;
+        w[WX_FORCE] = 1; g_wx.forced = 1;
     }
-    g_origSky(w, init);
+    return 0;
 }
 static void SeasonDetour(unsigned char* w, char init)
 {
+    g_wx.now = WxNow(w); if (!WI(w, WX_DAYNIGHT) && !w[WX_FIXED]) WxSkyStep(w, init);       // the game leaves the sky function before our place
     float snowT = WF(w, WX_SNOWT), tempT = WF(w, WX_TEMPT); g_origSeason(w, init);
     if (init) { g_wx.temp = 0; return; }
     if (!WI(w, WX_SEASONS)) return;
     float add = g_gv[GV_TEMP].val; if (WF(w, WX_TEMPT) > tempT) *(float*)(w + WX_TEMPTO) += add; else if (add != g_wx.temp) *(float*)(w + WX_TEMPTO) += add - g_wx.temp; g_wx.temp = add;
     if (!WxWinter(w) || !WxSnowLand()) { g_wx.snow = 0; g_wx.snowOn = g_wx.snowStop = 0; return; }
-    int *snow = (int*)(w + WX_SNOW); float* left = (float*)(w + WX_SNOWT), often = g_gv[GV_SNOW].val; double until = g_wx.snow - WxNow(w);
+    int *snow = (int*)(w + WX_SNOW); float* left = (float*)(w + WX_SNOWT), often = g_gv[GV_SNOW].val; double until = g_wx.snow - g_wx.now;
     if (g_wx.snowStop) { g_wx.snowStop = 0; g_wx.snow = 0; g_wx.snowOn = 1; until = 0; }
     if (until > 0) { *snow = 1; *left = (float)(until * 60) + 1; g_wx.snowOn = 1; }
     else if (g_wx.snowOn) { g_wx.snowOn = 0; *snow = 0; *left = 30 + 20 * GvRnd(); }
@@ -68,10 +74,18 @@ static void SeasonDetour(unsigned char* w, char init)
 static void WxReset(void) { g_wx.rain = g_wx.snow = 0; g_wx.rainStop = g_wx.snowStop = 0; g_wx.seen = -1; }
 static void WxInstall(void)
 {
-    static const unsigned char sSky[15] = { 0x40,0x53, 0x41,0x55, 0x48,0x83,0xEC,0x58, 0x83,0xB9,0xEC,0x05,0x00,0x00,0x00 }, sSea[16] = { 0x48,0x8B,0xC4, 0x48,0x89,0x58,0x18, 0x48,0x89,0x78,0x20, 0x55, 0x48,0x8D,0x68,0xA1 };
+    static const unsigned char sSky[8] = { 0xF3,0x0F,0x10,0x83,0xC4,0x05,0x00,0x00 }, sEnd[9] = { 0x48,0x83,0xC4,0x58, 0x41,0x5D, 0x5B, 0xC3, 0xCC }, sSea[16] = { 0x48,0x8B,0xC4, 0x48,0x89,0x58,0x18, 0x48,0x89,0x78,0x20, 0x55, 0x48,0x8D,0x68,0xA1 };
     static const unsigned char sFade[10] = { 0x40,0x55, 0x48,0x8D,0xAC,0x24,0xC0,0xFE,0xFF,0xFF }, sRoad[6] = { 0x48,0x89,0x5C,0x24,0x10,0x57 }, sDrop[8] = { 0xF3,0x0F,0x10,0x8B,0xC4,0x05,0x00,0x00 };
     if (!GvSig(0x352C50, sFade, 10) || !GvSig(0x44F240, sRoad, 6)) { LOG("weather: NOT available"); return; }
-    int a = H->installInlineHook(g_exe + 0x3527F0, (void*)SkyDetour, (void**)&g_origSky, sSky, sizeof sSky, "lua weather (sky)") != 0;
+    // at 0x352815: rbx, rcx = world, r13 = init, nothing saved in the frame yet, stack aligned; 0x352C42 is the end of the function
+    unsigned char *st = (unsigned char*)H->allocNear(g_exe + 0x352000, 128), c0[80]; DWORD o0; int a = 0, k = 0, d0; void* fn = (void*)WxSkyStep;
+    if (st && VirtualProtect(st, 128, PAGE_EXECUTE_READWRITE, &o0) && GvSig(0x352815, sSky, 8) && GvSig(0x352C42, sEnd, 9)) {
+        #define WB(...) do { const unsigned char _b[] = { __VA_ARGS__ }; memcpy(c0 + k, _b, sizeof _b); k += sizeof _b; } while (0)
+        WB(0x48,0x89,0xD9, 0x44,0x89,0xEA, 0x48,0x83,0xEC,0x20, 0x48,0xB8); memcpy(c0 + k, &fn, 8); k += 8;                                 // mov rcx, rbx; mov edx, r13d; sub rsp, 20h; mov rax, WxSkyStep
+        WB(0xFF,0xD0, 0x48,0x83,0xC4,0x20, 0x85,0xC0, 0x0F,0x85); d0 = (int)(g_exe + 0x352C42 - (st + k + 4)); memcpy(c0 + k, &d0, 4); k += 4;       // call rax; add rsp, 20h; test eax, eax; jnz end
+        WB(0x48,0x89,0xD9, 0x44,0x89,0xEA); memcpy(c0 + k, sSky, 8); k += 8;                                                                  // mov rcx, rbx; mov edx, r13d; the displaced instruction
+        a = GvJump(0x352815, st, c0, k, 8);
+    }
     int b = a && H->installInlineHook(g_exe + 0x5F7970, (void*)SeasonDetour, (void**)&g_origSeason, sSea, sizeof sSea, "lua weather (seasons)") != 0;
     g_wx.ok = a && b; g_gv[GV_RAIN].ok = a; g_gv[GV_SNOW].ok = g_gv[GV_TEMP].ok = b;
     unsigned char* m = g_wx.ok ? (unsigned char*)H->allocNear(g_exe + 0x5F7000, 64) : 0; DWORD old;

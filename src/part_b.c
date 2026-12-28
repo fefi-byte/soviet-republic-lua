@@ -1822,7 +1822,7 @@ static void NewState(void)
     g_nOnly = 0; g_hpMeat = 0; g_hpTest = 0; g_hpFast = 1;
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
     WaterReset();
-    g_nneed = 0; free(g_needFile.d); g_needFile.d = 0; g_needFile.n = 0;   // 0.7.0: need_add registers again on loading
+    g_nneed = 0; g_needHome = 0; NeedHomeReset(); free(g_needFile.d); g_needFile.d = 0; g_needFile.n = 0;   // 0.7.0: need_add registers again on loading
     WxReset(); GvReset(); VehReset();          // 0.5.6: game_value neutral; vehicle types as in the game
     g_unedu.on = 0;                 // scripts switch it on again on loading
     g_massCap = 1; g_massLimit = 1.0;

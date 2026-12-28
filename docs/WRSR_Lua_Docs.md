@@ -343,6 +343,7 @@ need_add{
   start  = 0.6,         -- level of citizens without one (random +-0.15)
   low    = 0.3,         -- below this level happiness drops ...
   weight = 1,           -- share of the comfort points, only with happiness_model (section 5.4)
+  living_quality = { -0.05, 0.10 },   -- living quality of the home by the average level of its residents: empty -5 %, level 0.5 unchanged, full +10 % (0.13.2)
   unhappy = 0.012,      -- ... by up to this much per round (times the "citizens' reactions" setting: 0.5 / 1 / 1.3)
   effects = { happiness = { 0.05, 0.004 } },               -- { gain on a purchase, loss on a failed trip }; happiness, food, health, loyalty,
 }                                                          -- alcohol, culture, sport, religion, clothes, electronics; at most 5
@@ -352,7 +353,7 @@ need_add{
 |---|---|
 | `need_add{...}` | registers the need; call it in every load (like rules, needs are not remembered). At most 6 needs, each with its own good |
 | `need_set(id, {...})` | changes any of the fields while the game runs; `active = false` freezes the need and removes it from the windows |
-| `need_info(id[, building])` | `level`, `citizens`, and since loading `wished`, `buyers`, `missed`, `full` (list already had 7 entries), `bought` (tons); `available` = the good exists. With a building: level of the people there |
+| `need_info(id[, building])` | `level`, `citizens`, and since loading `wished`, `buyers`, `missed`, `full` (list already had 7 entries), `bought` (tons); `available` = the good exists. With a building: level of the people there and `living_quality`, the change by it (0.05 = +5 %) |
 
 - **Shown by itself**, nothing to do in the script: citizen window, residential building, population overview and the happiness tooltip in the top bar (value, and trips in vain of today and yesterday under "Reasons for decrease").
 - Levels are saved as `needs.bin` in the save folder. Children take over the level of their parents. Tourists, prisoners and orphans have no need of their own.

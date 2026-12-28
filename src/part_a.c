@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.13.1"
+#define VERSION "0.13.2"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -419,10 +419,12 @@ static float EffDetour(void* w, void* b, float a)
 static const unsigned char kLivingQSig[17] = { 0x48,0x89,0x5C,0x24,0x08, 0x57, 0x48,0x83,0xEC,0x20, 0x83,0xB9,0xE4,0x05,0x00,0x00,0x00 };
 typedef void (*t_LivingQ)(void* w, unsigned char* b, double dt);
 static t_LivingQ g_origLivingQ;
+static volatile int g_needHome;                         // 0.13.2: an own need with living_quality is active (needs.c)
+static float NeedHomeMul(unsigned char* b);
 static void LivingQDetour(void* w, unsigned char* b, double dt)
 {
     int writes_v = 0;
-    if (g_hasLivingRules && b && rd(b + 0x318, 8) && rd((unsigned char*)w + 0x5E4, 4)) {
+    if ((g_hasLivingRules || g_needHome) && b && rd(b + 0x318, 8) && rd((unsigned char*)w + 0x5E4, 4)) {
         unsigned char* t = *(unsigned char**)(b + 0x318);
         if (t && rd(t + 0x368, 4) && rd(b + 0x5B0, 8) && rd(b + 0xEA8, 12)) {
             if (*(int*)((unsigned char*)w + 0x5E4) > 0)
@@ -434,7 +436,8 @@ static void LivingQDetour(void* w, unsigned char* b, double dt)
     g_origLivingQ(w, b, dt);
     if (!writes_v) return;
     EnterCriticalSection(&g_L);
-    Cache* c = GetCache(b);
+    if (g_needHome) *(float*)(b + 0xEB4) *= NeedHomeMul(b);
+    Cache* c = g_hasLivingRules ? GetCache(b) : 0;
     if (c && (c->lqSet || c->lqMul != 1 || c->lqAdd != 0)) {
         float* q = (float*)(b + 0xEB4);
         float v = c->lqSet ? c->lqVal : *q * c->lqMul + c->lqAdd;

@@ -21,6 +21,7 @@
 typedef struct {
     char id[32], res[32], icon[96]; wchar_t title[64], missing[64];     // missing: text in the list "Reasons for decrease"
     float amount, gain, decay, want, chance, start, low, unhappy, weight;
+    float home[2];                                              // living_quality = { empty, full }: change of the living quality of the home, 0 at level 0.5
     struct { int idx; float ok, fail; } eff[5]; int neff;
     int active; unsigned key; unsigned char* rec;
     float avg; int persons;                                     // recalculated every second
@@ -52,6 +53,29 @@ static void NeedWasteFix(unsigned char* w)
     unsigned char* nb = (unsigned char*)g_malloc(max); if (!nb) return; memcpy(nb, q->b, max);
     unsigned char* old = o->b; o->b = nb; o->e = o->c = nb + max; if (old && have && g_free) g_free(old);
     static int said; if (!said++) LOG("needs: waste of own goods set up (%d entries)", (int)(max / 16));
+}
+// 0.13.2: living quality by the average level of the residents. The game writes the living quality of every building in every step, so the averages are
+// made once a second for all homes and only looked up there. Both under g_L.
+#define NHOME 8192
+static struct { unsigned char* b; float sum[MAXNEED]; int n[MAXNEED]; float mul; } g_home[NHOME]; static int g_homeN;
+static int NeedHomeSlot(unsigned char* b, int add)
+{
+    unsigned h = (unsigned)((unsigned long long)b >> 4) * 2654435761u >> 19;
+    for (int i = 0; i < NHOME; ++i) { int k = (h + i) % NHOME; if (g_home[k].b == b) return k; if (!g_home[k].b) { if (!add || g_homeN >= NHOME * 3 / 4) return -1; g_home[k].b = b; ++g_homeN; return k; } }
+    return -1;
+}
+static int NeedHomeOn(int k) { return g_need[k].active && (g_need[k].home[0] != 0 || g_need[k].home[1] != 0); }
+static float NeedHomeShare(int k, float v) { return v < 0.5f ? g_need[k].home[0] * (1 - 2 * v) : g_need[k].home[1] * (2 * v - 1); }
+static float NeedHomeMul(unsigned char* b) { int k = NeedHomeSlot(b, 0); return k >= 0 ? g_home[k].mul : 1; }
+static void NeedHomeReset(void) { if (g_homeN) memset(g_home, 0, sizeof g_home); g_homeN = 0; }
+static void NeedHomeCount(unsigned char** v, int np)
+{
+    int on = 0; for (int k = 0; k < g_nneed; ++k) on |= NeedHomeOn(k); NeedHomeReset(); g_needHome = on; if (!on) return;
+    for (int i = 0; i < np; ++i) {
+        unsigned char* p = v[i]; if (!p || *(int*)(p + 0x71C)) continue; unsigned char* h = *(unsigned char**)(p + P_HOME); if (!h) continue; int q = -1;
+        for (int k = 0; k < g_nneed; ++k) { float x; if (!NeedHomeOn(k) || (x = NeedGet(p, k)) < 0) continue; if (q < 0 && (q = NeedHomeSlot(h, 1)) < 0) break; g_home[q].sum[k] += x; g_home[q].n[k]++; }
+    }
+    for (int i = 0; i < NHOME; ++i) if (g_home[i].b) { float m = 1; for (int k = 0; k < g_nneed; ++k) if (g_home[i].n[k]) m *= 1 + NeedHomeShare(k, g_home[i].sum[k] / g_home[i].n[k]); g_home[i].mul = m; }
 }
 static int NeedHomeKind(unsigned char* p) { unsigned char* h = *(unsigned char**)(p + P_HOME); unsigned char* t = h ? *(unsigned char**)(h + B_TYPE) : 0; return t ? *(int*)(t + T_KIND) : -1; }
 static float NeedStart(int k) { return g_need[k].start + (GvRnd() - 0.5f) * 0.3f; }
@@ -133,6 +157,7 @@ static void NeedTick(void)                                      // game tick, at
         for (int i = 0; i < np; ++i) { if (!v[i] || *(int*)(v[i] + 0x71C)) continue; float x = NeedGet(v[i], k); if (x >= 0) { s += x; ++c; } }
         n->avg = c ? (float)(s / c) : 0; n->persons = c;
     }
+    NeedHomeCount(v, np);
 }
 // ---------------------------------------------------------------- saving
 static void NeedSave(const char* dir)
@@ -182,6 +207,10 @@ static void NeedFields(lua_State* s, int t, NeedDef* n)
     n->amount = NeedNum(s, t, "amount", n->amount, 0.00001f, 10); n->gain = NeedNum(s, t, "gain", n->gain, 0.01f, 1); n->decay = NeedNum(s, t, "decay", n->decay, 0, 1);
     n->want = NeedNum(s, t, "want", n->want, 0, 1); n->chance = NeedNum(s, t, "chance", n->chance, 0, 1); n->start = NeedNum(s, t, "start", n->start, 0, 1);
     n->low = NeedNum(s, t, "low", n->low, 0.01f, 1); n->unhappy = NeedNum(s, t, "unhappy", n->unhappy, 0, 1); n->weight = NeedNum(s, t, "weight", n->weight, 0, 100);
+    lua_getfield(s, t, "living_quality");
+    if (!lua_isnil(s, -1)) { if (!lua_istable(s, -1)) luaL_error(s, "need: living_quality = { empty, full } expected, for example { -0.05, 0.10 }");
+        for (int i = 0; i < 2; ++i) { lua_rawgeti(s, -1, i + 1); float v = (float)lua_tonumber(s, -1); lua_pop(s, 1); if (!(v >= -0.5f && v <= 1)) luaL_error(s, "need: living_quality must be -0.5 to 1"); n->home[i] = v; } }
+    lua_pop(s, 1);
     lua_getfield(s, t, "active"); if (!lua_isnil(s, -1)) n->active = lua_toboolean(s, -1); lua_pop(s, 1);
     char b[96]; OptStr(s, t, "icon", b, sizeof b); if (b[0]) strcpy(n->icon, b);
     lua_getfield(s, t, "title"); if (lua_isstring(s, -1)) { wchar_t z[64]; z[0] = 0; MultiByteToWideChar(CP_UTF8, 0, lua_tostring(s, -1), -1, z, 64); z[63] = 0; wcscpy(n->title, z); } lua_pop(s, 1);
@@ -218,7 +247,7 @@ static int l_need_set(lua_State* s)
 {
     int k = NeedFind(luaL_checkstring(s, 1)); if (k < 0) return luaL_error(s, "need_set: '%s' does not exist", lua_tostring(s, 1));
     luaL_checktype(s, 2, LUA_TTABLE); NeedDef n = g_need[k]; NeedFields(s, 2, &n);
-    NeedDef* d = &g_need[k]; d->amount = n.amount; d->gain = n.gain; d->decay = n.decay; d->want = n.want; d->chance = n.chance; d->start = n.start; d->low = n.low; d->unhappy = n.unhappy; d->weight = n.weight;
+    NeedDef* d = &g_need[k]; d->amount = n.amount; d->gain = n.gain; d->decay = n.decay; d->want = n.want; d->chance = n.chance; d->start = n.start; d->low = n.low; d->unhappy = n.unhappy; d->weight = n.weight; d->home[0] = n.home[0]; d->home[1] = n.home[1];
     d->active = n.active; memcpy(d->icon, n.icon, sizeof d->icon); memcpy(d->title, n.title, sizeof d->title); memcpy(d->missing, n.missing, sizeof d->missing); memcpy(d->eff, n.eff, sizeof d->eff); d->neff = n.neff; return 0;
 }
 static float NeedAvgOf(int k, unsigned char** v, int n, int* cnt) { double s = 0; int c = 0; for (int i = 0; i < n; ++i) { if (!v[i]) continue; float x = NeedGet(v[i], k); if (x >= 0) { s += x; ++c; } } if (cnt) *cnt = c; return c ? (float)(s / c) : -1; }
@@ -229,6 +258,7 @@ static int l_need_info(lua_State* s)
     if (!lua_isnoneornil(s, 2)) { unsigned char* b = ToB(s, 2); unsigned char** v = (unsigned char**)(b + B_WORKERS);
         c = 0; a = -1; if (rd(v, 16) && v[0] && v[1] >= v[0] && v[1] - v[0] < 8 * 20000 && rd(v[0], v[1] - v[0])) a = NeedAvgOf(k, (unsigned char**)v[0], (int)((v[1] - v[0]) / 8), &c); if (a < 0) a = 0; }
     lua_newtable(s);
+    if (!lua_isnoneornil(s, 2) && c && NeedHomeOn(k)) { lua_pushnumber(s, NeedHomeShare(k, a)); lua_setfield(s, -2, "living_quality"); }
     lua_pushnumber(s, a); lua_setfield(s, -2, "level"); lua_pushinteger(s, c); lua_setfield(s, -2, "citizens");
     lua_pushinteger(s, n->wished); lua_setfield(s, -2, "wished"); lua_pushinteger(s, n->buyers); lua_setfield(s, -2, "buyers");
     lua_pushinteger(s, n->missed); lua_setfield(s, -2, "missed"); lua_pushinteger(s, n->full); lua_setfield(s, -2, "full");

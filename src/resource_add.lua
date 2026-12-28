@@ -91,6 +91,16 @@ if WR_LIVE then
     end
   end)
 end
+-- 0.13.1: resource_added() -> { { name=, kind=, title= }, ... } all goods made with resource_add, so that other mods can treat them like those of the game
+function resource_added()
+  local o = {}
+  for i, d in ipairs(ROWLIST) do
+    local kind = d.kind; for k, v in pairs(GOODKIND) do if v == d.kind then kind = k end end
+    local t = {}; if type(d.title) == "table" then for k, v in pairs(d.title) do t[k] = v end else t.en = d.title end
+    o[i] = { name = d.name, kind = kind, title = t }
+  end
+  return o
+end
 function resource_add(d)
   validate(d)
   ROWLIST[#ROWLIST + 1] = d; BY_NAME[d.name] = d

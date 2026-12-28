@@ -388,6 +388,8 @@ resource_add{
 - Older saves work with new goods, also when their order changes. A save made with the good needs it from then on: without it the game crashes while loading. LuaApiWaR.dll says so beforehand and names the missing goods.
 - A good that is also in `resources.ini` is taken from there.
 
+`resource_added()` returns all goods made this way, also those of other mods: a list of `{ name = "books", kind = "consumer", title = { de = ..., en = ... } }` (0.13.1). With it a mod can treat them like the goods of the game, for example every consumer good.
+
 ### 5.4 Happiness by supply (`happiness_model`, 0.9.0)
 
 In the original, happiness is a running total: every round something is added or taken away, no matter how high it is. A balance slightly above zero ends at the upper limit, slightly below zero at flight; there is nothing in between. With this model every citizen has a **target** made of 100 fixed points and moves towards it by `speed` each round (3.6 days).

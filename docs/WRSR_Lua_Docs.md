@@ -69,6 +69,7 @@ A script runs once from top to bottom when a save is loaded. It creates rules an
 | `on_load(fn)` | after a save was loaded and all scripts ran |
 | `on_research_done(fn(research))` | when a research reaches 100 % |
 | `on_building_built(fn(building))` | when a building is finished (free ones: when placed; checked about once per second) |
+| `on_weather(fn(event))` | when rain or snow begins or ends (section 5.8) |
 | `on_game_event(fn(event))` | before an epidemic, a price jump or an earthquake of the game begins; can change or refuse it (section 5.6) |
 
 ```lua
@@ -120,16 +121,30 @@ A workshop item has the usual layout of the game; the Lua mod is an additional f
 
 **Settings window (key F8, `lua.ini`: `[lua] settings_key=F8`)**
 
+Every mod with a `settings{}` has its own tab in the window. Only the entries of this mod are on it.
+
 ```lua
-S = settings{ title = "My mod",
+S = settings{ title = "My mod",                                                                 -- text of the tab
+  { heading = "Prices" },
   { id = "events", title = "Random events", default = true },                                   -- switch
   { id = "price",  title = "Extra price", default = 50, min = 0, max = 200, step = 10, unit = "%" },   -- number
   { id = "level",  title = "Level", choices = { "easy", "hard" }, names = { "Easy", "Hard" }, default = "easy" },
+  { text = function() return "Trucks sold: " .. (data.sold or 0) end },                         -- line of text
+  { button = "Open my window", on_click = function() show_my_window() end },
 }
 if S.events then ... end          -- S.<id> is always the current value
 ```
 
-`title`, `help`, `unit` and `names` may be `{ de = "...", en = "..." }`. `on_change = function(value) end` runs when the player changes the entry. The values belong to the save. One `settings{}` per mod.
+| Entry | Meaning |
+|---|---|
+| `id`, `title`, `default` ... | a value, saved with the game. `on_change = function(value) end` runs when the player changes it, `help` is a small line below |
+| `heading` | heading between the entries (0.13.0) |
+| `text` | a line of up to 90 characters, or a function that returns it: called when the page is drawn, after a button and once a day (0.13.0). `color = "#B02020"` |
+| `button`, `on_click` | does something at once; also with `help` (0.13.0) |
+
+- `title`, `help`, `unit`, `names`, `heading`, `text` and `button` may be `{ de = "...", en = "..." }`. One `settings{}` per mod; a page that is too long gets a button "Next".
+- **Several folders, one tab** (0.13.0): `settings{ tab = "my_main_mod", title = "Part two", ... }` puts the entries below those of the mod `my_main_mod`. Without that mod they get a tab of their own.
+- `ui.open_settings()` opens and closes the window, `ui.open_settings("my_mod")` opens the tab of this mod.
 
 **Keys:** `on_key("F7", function() ... end)` - F1-F12, A-Z, 0-9, SPACE, TAB, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN, only while the game is in front. The game uses F1-F4 and F11; letters also react while the player types a name.
 
@@ -496,6 +511,34 @@ vehicle_set("=vehicles/covered_skd_706rttn", { speed = 1.2, to = 1990 })   -- ex
 for _, v in ipairs(vehicle_types("skd")) do print(v.name, game_text(v.text), v.speed, v.capacity, v.from) end
 ```
 
+### 5.8 Weather (`weather`, `weather_start`, `on_weather`, 0.13.0)
+
+```lua
+weather_start("rain", 3)          --> true, or nil and the reason; days, 1 if not given (0.05 to 365)
+weather_start("snow")             --> nil, "snow only in winter"
+weather_stop("rain")              --> true if it was raining; weather_stop() ends both
+road_snow()                       --> 0..1, average snow on the roads; road_snow(0.5) adds, road_snow(-1) clears all roads
+weather()                         --> table, see below
+on_weather(function(e) if e.name == "snow" and e.started then ... end end)     -- also for the weather of the game
+```
+
+| Field of `weather()` | Meaning |
+|---|---|
+| `rain`, `snow` | true while it rains or snows |
+| `rain_days`, `snow_days` | days left |
+| `season` | `"summer"` (from spring on), `"autumn"`, `"winter"`; nil if seasons are switched off |
+| `climate` | `"normal"`, `"desert"`, `"tropics"`, `"siberia"`, `"dry"` |
+| `temperature` | degrees |
+| `night` | 0 = day, 1 = night |
+
+**How often:** `game_value("rain", x)` and `game_value("snow", x)`: 1 = as in the game, 0 = never. The game rolls rain at the beginning of a day (1 : 8, tropics in the rainy season 1 : 2) and snow about every 40 seconds at normal speed in winter (1 : 8, Siberia 1 : 3). `game_value("temperature", -10)`: 10 degrees colder, takes effect slowly (one degree per second) and changes the heating.
+
+- Rain does not fall in winter, snow only in winter and not in the desert, the tropics and dry land.
+- The game has a cycle of 13 days with one night of about three days. It does not rain during sunset and night; rain that was started goes on in the morning if it has days left.
+- What was started goes on after loading. `game_value` has to be set again like all of them.
+- While it snows, the roads fill up within a day. Snow on the roads slows down vehicles, rain does not. The snow on the roads stays until it is cleared or spring comes.
+- Example with buttons in the settings window, a snowstorm and a cold wave: `examples/mods/weather`.
+
 ## 6. Actions
 
 From events, callbacks and the console, also while the game is paused:
@@ -604,6 +647,8 @@ A command starting with `=` returns the expression: `= world.year`.
 | `life_expectancy` | 1 | 35 to 90 years by happiness and health, times this value (0.5 to 5) |
 | `escape` | 1 | chance that a citizen without any happiness leaves the republic, 0 = nobody. Grown-up children who find no flat still go |
 | `construction_speed` | 1 | work done per day on building sites, roads, tracks and sites paid with money. The material is used up just as much faster, so it has to arrive in time |
+| `rain`, `snow` | 1 | how often it rains or snows, 0 = never (section 5.8) |
+| `temperature` | 0 | degrees added to the outdoor temperature, -60 to 60 (only with seasons) |
 
 If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear, `fuel_use`, `aging`, `birth_rate` and `escape`, 0.01 to 20 for amounts (`heating` and `construction_speed` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
 
@@ -667,6 +712,7 @@ The mod Exhaust Filters works together with this plugin, also with goods of your
 | `mods/example_mod` | structure of a mod |
 | `mods/furniture`, `mods/books` | own needs and goods |
 | `mods/supply` | happiness by supply |
+| `mods/weather` | rain, snow, snowstorm and temperature from the settings window |
 | `mods/rearrange_windows` | changing the game's windows |
 
 To try one, copy it from `examples` to `plugins/lua` (a mod to `plugins/lua/mods`) and load the save again.

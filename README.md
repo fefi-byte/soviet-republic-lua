@@ -10,7 +10,7 @@ What scripts can do:
 - **New content:** goods (`resource_add`), needs of the citizens (`need_add`), research (`research_add`)
 - **Citizens:** happiness from supply with a fixed sum of points (`happiness_model`)
 - **Windows:** own windows (`ui`), extra rows in building windows, reading and rearranging the game's windows (`on_window`)
-- **Settings** in the game (F8), data saved with the game, live console, automatic reload when a script changes
+- **Settings** in the game (F8) with a tab for every mod, data saved with the game, live console, automatic reload when a script changes
 
 The full reference is in [`docs/WRSR_Lua_Docs.md`](docs/WRSR_Lua_Docs.md).
 
@@ -70,6 +70,7 @@ Ready-made files: [releases](https://github.com/fefi-byte/soviet-republic-lua/re
 | `mods/furniture` | a complete own need: good, pictures, shop, settings |
 | `mods/books` | the shortest own need |
 | `mods/supply` | happiness by supply (`happiness_model`) |
+| `mods/weather` | rain, snow, snowstorm and temperature from the settings window |
 | `mods/waterworks` | a treatment plant that supplies the buildings around it (`water_supply`) |
 | `mods/rearrange_windows` | rearranging a window of the game |
 

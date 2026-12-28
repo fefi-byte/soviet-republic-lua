@@ -31,6 +31,14 @@ New: a small waterworks for the first town, the events of the game under your co
 - `world.citizens`: number of inhabitants
 - `aging`, `birth_rate`, `life_expectancy`, `escape`
 
+**Weather**
+- `weather_start`, `weather_stop`, `weather`, `on_weather`, `road_snow`: rain and snow on command
+- `game_value("rain" | "snow" | "temperature", x)`: how often, how warm
+
+**Settings window (F8)**
+- a tab for every mod with only its own entries
+- headings, lines of text and buttons between the values
+
 **Own windows** (window.dll 1.7)
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through

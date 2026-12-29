@@ -119,6 +119,7 @@ local function insert(ud, t)
   if t.text == nil and t.icon == nil and t.value == nil then fail_("insert: text, icon or value is missing") end
   local r = { role_ = INSERT, a = a, after = nach, h = number_of(t, "height", 24, 4, 1000), x = number_of(t, "x", 0, -2000, 2000), w = number_of(t, "width", 0, 0, 2000), icon = t.icon, title = T(t.title), color = t.color, size = number_of(t, "size", 22, 8, 60),
     value = value_of(t.value, "value") }
+  if t.on_click ~= nil then if type(t.on_click) ~= "function" or t.text == nil or t.value ~= nil then fail_("insert: on_click needs a function and a text, no value") end r.on_click = t.on_click end
   if type(t.text) == "function" then r.textfn = t.text else r.text = T(t.text) end
   return setmetatable({ ud = ud, lay_rule = lay_rule(ud, r) }, HANDLE_)
 end
@@ -160,9 +161,10 @@ function window_refresh(name) if OPENWIN[name] and OPENWIN[name]:__key() then ru
 
 local function evaluate_v(r)                   -- evaluate functions; true = text changed
   if type(r.value) == "function" then local ok, v = pcall(r.value); r.v = ok and type(v) == "number" and v == v and math.max(0, math.min(1, v)) or 0; if not ok and not r.reported then r.reported = true; log("window value: " .. tostring(v)) end
-  elseif r.value then r.v = math.max(0, math.min(1, r.value)) else r.v = -1 end
+  elseif r.value then r.v = math.max(0, math.min(1, r.value)) else r.v = r.on_click and -2 or -1 end
   if r.textfn then local ok, v = pcall(r.textfn); v = ok and tostring(T(v)) or "?"; if not ok and not r.reported then r.reported = true; log("window text: " .. tostring(v)) end; if v ~= r.text then r.text = v; return true end end
 end
+function __layout_click(k, nr) local s = S[k]; local r = s and s.lay_rules[nr]; if r and r.on_click and r.role_ == INSERT then r.on_click() end end      -- called by LuaApiWaR.dll
 local last_tick = 0
 function __layout_tick(every_second)             -- called by LuaApiWaR.dll: after changes and every second
   for k, s in pairs(S) do

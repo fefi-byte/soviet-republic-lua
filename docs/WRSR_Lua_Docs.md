@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.16.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.17.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 ## Contents
 1. Setup
@@ -162,7 +162,7 @@ rules()           -- list of all active rules
 factors(b)        -- what the rules currently do to building b
 ```
 
-`factors(b).sources` (0.15.1) lists the factor on productivity by `source` of the rules, `factors(b).education` the average education they were chosen by (it is looked at once per 60 units of game time; `b.education` is the value of this moment).
+`factors(b).sources` (0.15.1) lists the factor on productivity by `source` of the rules, `factors(b).education` the average education they were chosen by (it is looked at once per 60 units of game time; `b.education` is the value of this moment). `factors(b).details` (0.17.0) is the list of every single factor: `{ target, source, mul, resource }`.
 
 ### Targets
 
@@ -856,7 +856,7 @@ If an anchor fits several rows, the first one is used; `nth = 2` takes the secon
 |---|---|
 | `win:rows{ from=, to= }` (or `from_icon`, `to_icon`; empty = all) | list of rows `{ y, x, icon, text, texts, width }`; `y` counts from the first row of the list, `width` is the length of the bar if there is one. `list.height` = height of the block |
 | `z:place{ x=, y=, width= }` | puts a row somewhere else: `x` shifts it to the right, `y` counts from the first row of its list, `width` makes its bar shorter or longer |
-| `win:insert{ after= or before=, height=, text=, icon=, color=, size=, x= }` | own line, everything below moves down. With `value =` (0..1) a bar instead of the text, `title` for the hint at the mouse. Returns an object with `:set{...}` and `:remove()` |
+| `win:insert{ after= or before=, height=, text=, icon=, color=, size=, x= }` | own line, everything below moves down. With `value =` (0..1) a bar instead of the text, `title` for the hint at the mouse. Returns an object with `:set{...}` and `:remove()`. With `on_click = function() ... end` the line is a button with this `text`, `width` wide (0.17.0, window.dll 1.9) |
 | `win:remove{ from=, to= }` | rows disappear, everything below moves up |
 | `win:bar{ icon=, title=, value= }` | own bar; put it into a list of rows and `place` it (only `on_window`) |
 

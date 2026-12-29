@@ -1015,6 +1015,14 @@ static int l_factors(lua_State* s)   // what the rules do to this building right
         const char* q = x->source[0] ? x->source : "?"; lua_getfield(s, -1, q); double m = lua_isnumber(s, -1) ? lua_tonumber(s, -1) : 1; lua_pop(s, 1);
         lua_pushnumber(s, m * x->mul); lua_setfield(s, -2, q); }
     lua_setfield(s, -2, "sources");
+    // 0.17.0: every factor of every rule that acts on the building: { target, source, mul, resource }
+    lua_newtable(s); int nd = 0;
+    for (int r = 0; t && r < MAXRULES; ++r) { Rule* x = &g_rules[r];
+        if (!x->used || !BuildingRule(x->target) || x->hasSet || x->mul == 1 || !RuleMatches(x, b, t, c->edu, c->nw > 0)) continue;
+        int io = x->target == Z_OUTPUT || x->target == Z_INPUT; if (io && x->res[0]) { unsigned char* rec = Resource(x->res); if (!rec || !ListHas(t, x->target == Z_OUTPUT ? T_PROD : T_CONS, rec)) continue; }
+        lua_newtable(s); lua_pushstring(s, kTarget[x->target]); lua_setfield(s, -2, "target"); lua_pushstring(s, x->source); lua_setfield(s, -2, "source"); lua_pushnumber(s, x->mul); lua_setfield(s, -2, "mul");
+        if (io && x->res[0]) { lua_pushstring(s, x->res); lua_setfield(s, -2, "resource"); } lua_rawseti(s, -2, ++nd); }
+    lua_setfield(s, -2, "details");
     lua_pushboolean(s, c->stop); lua_setfield(s, -2, "stopped");
     lua_pushboolean(s, c->customsClosed); lua_setfield(s, -2, "customs_closed");
     lua_pushnumber(s, c->machMul); lua_setfield(s, -2, "machine_wear_mul");

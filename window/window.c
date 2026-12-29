@@ -25,7 +25,7 @@
 #include "tesmio_api.h"
 
 #define TAG "window"
-#define VERSION "1.8"
+#define VERSION "1.9"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -717,7 +717,7 @@ static void BuildingWindowFrame(unsigned char* wnd)
     }
     Win* w = &g_win[k]; w->lastSeen = g_frameNo;
     UStore(k);                                              // 1.4: remember the rows of this frame, draw own parts
-    if (g_unr) { e_Begin(Panel(), NULL, 0); UOwn(); e_End(Panel()); o_PAT(FontMgr(), "Basic"); bottom += g_ugap; *(float*)(wnd + W_BOTTOM) = bottom; }
+    if (g_unr) { e_Begin(Panel(), NULL, 0); g_ntxt = 0; UOwn(k); e_End(Panel()); o_PAT(FontMgr(), "Basic"); PrintTexts(); g_ntxt = 0; bottom += g_ugap; *(float*)(wnd + W_BOTTOM) = bottom; }
     if (w->n > 0 && w->visible) {
         g_ntxt = 0;
         float ox = wx + oxs + 16.0f, oy = bottom + 6;   // x = centre + offset(-half the width) + margin

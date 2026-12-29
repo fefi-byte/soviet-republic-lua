@@ -319,6 +319,10 @@ static void UiPoll(void)
             lua_getglobal(L, "__window_open"); if (!lua_isfunction(L, -1)) { lua_pop(L, 1); continue; }
             lua_pushstring(L, nm); PushWin(L, ev.win); Call(L, 2, 0, "on_window"); continue;
         }
+        if (ev.kind == FEV_CLICK && ev.elem >= LAYOUT_CLICK) {      // button in an inserted row (layout.lua)
+            lua_getglobal(L, "__layout_click"); if (!lua_isfunction(L, -1)) { lua_pop(L, 1); continue; }
+            char lk[32]; snprintf(lk, sizeof lk, "%d:%d", ev.win, (int)ev.serial); lua_pushstring(L, lk); lua_pushinteger(L, ev.elem - LAYOUT_CLICK + 1); Call(L, 2, 0, "ui on_click"); continue;
+        }
         char k[48]; snprintf(k, sizeof k, "%d:%u:%d", ev.win, ev.serial, ev.kind == FEV_CLOSE ? -1 : ev.elem);
         lua_getfield(L, LUA_REGISTRYINDEX, "ui_cb");
         if (!lua_istable(L, -1)) { lua_pop(L, 1); continue; }

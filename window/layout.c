@@ -224,11 +224,19 @@ static void UBegin(int win)
 static void UStore(int win) { if (g_ucap && OK(win)) { UCtx* c = &g_uc[win]; c->z = g_uz; LARGE_INTEGER a, b, f; QueryPerformanceCounter(&a); c->nrow = UGroup(c->row); QueryPerformanceCounter(&b); g_usides[win] = g_uside;
     static int reported; if (reported < 6 && g_une) { ++reported; QueryPerformanceFrequency(&f); LOG("layout: %d parts -> %d rows in %.2f ms", g_une, c->nrow, (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart); } } }       // g_lock held
 // draw own bars and rows (the panel is in BeginDraw)
-static void UOwn(void)
+static void UOwn(int win)
 {
     if (!g_unr) return; g_uown = 1; unsigned char* world = g_exe + 0xA1EF20; float z = g_uz; FCOL white = { 1, 1, 1, 1 };
     for (int i = 0; i < g_unr; ++i) { LayoutRule* r = &g_ur[i]; if (!g_uo[i].on) continue; URow* q = &g_urow[g_uo[i].ref]; float cy = g_uo[i].cy, dx = g_uo[i].x; int bar = r->value >= 0;
         int gb = q->bx1 > q->bx0; float bx = gb ? q->bx0 : q->x + 50 * z, bw = g_uo[i].w > 0 ? g_uo[i].w : gb ? q->bx1 - q->bx0 : 300 * z;
+        if (r->value <= -2) {                                     // 1.9: button. A click is sent as FEV_CLICK with elem = 1000 + number of the rule
+            static int downWin = -1, downRule; float w = g_uo[i].w > 0 ? g_uo[i].w : 200 * z, h = r->h * z - 6 * z, x = q->x + dx, y = cy - h * 0.5f, my = g_my - (e_ClipOff ? e_ClipOff(Panel()) : 0), sz = r->size * z;
+            int hov = !g_mouseOverUs && g_mx >= x && g_mx < x + w && my >= y && my < y + h, mine = downWin == win && downRule == i;
+            if (hov && g_lpress) { downWin = win; downRule = i; mine = 1; }
+            if (mine && g_lrel) { if (hov) PushEv(FEV_CLICK, win, LAYOUT_CLICK + i, 0); downWin = -1; mine = 0; }
+            FCOL c = mine && hov ? (FCOL){ 0.78f, 0.72f, 0.64f, 1 } : hov ? (FCOL){ 1.0f, 0.93f, 0.80f, 1 } : white;
+            GameBox(x, y, w, h, c); Text(x + w * 0.5f, y + (h - sz) * 0.5f - 2 * z, sz, r->color, r->text, 1); continue;
+        }
         if (bar) {
             float is = q->isz > 0 && gb ? q->isz : 40 * z, ix = q->isz > 0 && gb ? q->ix : q->x + is * 0.5f;
             if (r->icon[0]) { Bind(Tex(r->icon)); QuadUV(ix + dx - is * 0.5f, cy - is * 0.5f, is, is, 0, 0, 1, 1, white);
@@ -264,7 +272,7 @@ static void NamedWindow(int k, unsigned char* w, void* b, void* c, unsigned long
     if (win < 0) { o_Named[k](w, b, c, d); return; }
     UBegin(win); if (fresh_v) g_ucap = 1;
     o_Named[k](w, b, c, d); g_uact = 0;
-    UOwn(); if (g_ugap != 0) *(float*)(w + 0xAE88) += g_ugap;
+    g_ntxt = 0; UOwn(win); PrintTexts(); g_ntxt = 0; if (g_ugap != 0) *(float*)(w + 0xAE88) += g_ugap;
     EnterCriticalSection(&g_lock); UStore(win); if (fresh_v && OK(win)) PushEvD(FEV_GWOPEN, win, k, 0, 0); LeaveCriticalSection(&g_lock);
 }
 #define UN(i) static void d_Named##i(void* w, void* b, void* c, unsigned long long d) { NamedWindow(i, (unsigned char*)w, b, c, d); }

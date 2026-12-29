@@ -55,6 +55,7 @@ typedef struct NeedsView {
 // v5: read and rearrange windows of the game (layout.c). FEV_GWOPEN: a named window has opened, elem = number for windowName().
 // Units: window units of the game (screen pixels / scale). window.dll finds rows by their icon or the beginning of a text.
 #define LAYOUT_MAX 64
+#define LAYOUT_CLICK 1000      // 1.9: LR_INSERT with value -2 is a button, a click comes as FEV_CLICK with elem = LAYOUT_CLICK + number of the rule
 enum { LR_NONE = 0, LR_PLACE, LR_INSERT, LR_REMOVE, LR_OWN };
 typedef struct LayoutRow { float y, x, bar; char icon[64]; wchar_t text[6][64]; int ntext; } LayoutRow;     // bar = width of the bar, 0 = none
 typedef struct LayoutRule {
@@ -64,7 +65,7 @@ typedef struct LayoutRule {
     int   after;                            // INSERT: 1 after, 0 before the anchor
     float x, y, w, h;                       // w: bar width (0 = as in the original), h: height (INSERT)
     char  icon[96]; wchar_t text[128]; wchar_t title[64];
-    float value, size; unsigned color;      // value 0..1 = bar, < 0 = line of text
+    float value, size; unsigned color;      // value 0..1 = bar, -1 = line of text, -2 = button (1.9)
 } LayoutRule;
 
 typedef struct FensterApi {

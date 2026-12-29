@@ -1,6 +1,6 @@
 # WRSR Lua
 
-Lua 5.4 for **Workers & Resources: Soviet Republic 1.2.0.9**. Your scripts run the republic, comrade: recipes, prices, wear, citizens, weather, the calendar. A plugin for **TesmioLoader 0.4.6** (API 4). Current version: **0.15.1**.
+Lua 5.4 for **Workers & Resources: Soviet Republic 1.2.0.9**. Your scripts run the republic, comrade: recipes, prices, wear, citizens, weather, the calendar. A plugin for **TesmioLoader 0.4.6** (API 4). Current version: **0.16.0**.
 
 ```lua
 -- plugins/lua/mods/mymod/main.lua
@@ -18,7 +18,7 @@ Save the file, load your republic, done. Everything in detail: [`docs/WRSR_Lua_D
 
 | Area | What you get | Docs |
 |---|---|---|
-| **Factories** | productivity, recipe in and out, machine and building wear per type, good, building or education. No free tonnes: output never exceeds input | 4 |
+| **Factories** | productivity, recipe in and out, machine and building wear per type, good, building, education or city/area. No free tonnes: output never exceeds input | 4 |
 | **Trade** | rouble and dollar prices, fixed prices, inflation, goods that only one border trades | 4, 6 |
 | **Goods** | your own goods with price, storage and look, no `resources.ini` to edit | 5.3 |
 | **Citizens** | your own needs with shops, happiness by supply, births, aging, life expectancy, escapes, crime, sickness | 5.2, 5.4, 10.3 |

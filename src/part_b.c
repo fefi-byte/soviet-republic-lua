@@ -129,6 +129,8 @@ static int b_index(lua_State* s)
     else if (!strcmp(k, "productivity")) lua_pushnumber(s, *(float*)(b + B_RATE));
     else if (!strcmp(k, "efficiency")) lua_pushnumber(s, *(float*)(b + B_EFFAVG));
     else if (!strcmp(k, "worker_limit")) lua_pushinteger(s, *(int*)(b + B_WLIMIT));
+    else if (!strcmp(k, "area") || !strcmp(k, "area_key")) {         // 0.16.0: city/area the building belongs to
+        unsigned char* p = AreaOf(b); char nm[384]; if (!p) lua_pushnil(s); else { if (k[4]) AreaKey(p, nm, sizeof nm); else AreaName(p, nm, sizeof nm); lua_pushstring(s, nm); } }
     else if (!strcmp(k, "demolished")) lua_pushboolean(s, rd(b + 0xEA8, 1) && *(b + 0xEA8));        // 0.14.3: from the order on, while it still stands
     else if (!strcmp(k, "professional_limit")) lua_pushinteger(s, *(int*)(b + B_WLIMIT + 4));       // 0.14.3
     else if (!strcmp(k, "workers_needed")) lua_pushinteger(s, rd(t + T_WORKERS, 4) ? *(int*)(t + T_WORKERS) : 0);
@@ -186,10 +188,11 @@ static int b_eq(lua_State* s) { lua_pushboolean(s, *(void**)lua_touserdata(s, 1)
 // buildings{ type=, kind=, resource= (produces), name=, border= }  ->  array
 static int l_buildings(lua_State* s)
 {
-    const char* type = 0, *res = 0, *name = 0, *border = 0; int kind = -1;
+    const char* type = 0, *res = 0, *name = 0, *border = 0, *area = 0; int kind = -1;
     if (lua_istable(s, 1)) {
         lua_getfield(s, 1, "type"); type = lua_tostring(s, -1); lua_getfield(s, 1, "resource"); res = lua_tostring(s, -1);
         lua_getfield(s, 1, "name"); name = lua_tostring(s, -1); lua_getfield(s, 1, "border"); border = lua_tostring(s, -1);
+        lua_getfield(s, 1, "area"); area = lua_tostring(s, -1);
         lua_getfield(s, 1, "kind"); kind = lua_isnumber(s, -1) ? (int)lua_tointeger(s, -1) : -1;
     }
     int bd = border ? (!_stricmp(border, "west") ? 3 : 4) : 0;
@@ -203,6 +206,7 @@ static int l_buildings(lua_State* s)
         if (res && (!rec || !ListHas(t, T_PROD, rec))) continue;
         if (bd && (!rd(b[i] + B_BORDER, 4) || *(int*)(b[i] + B_BORDER) != bd)) continue;
         if (name) { char nm[200]; BName(b[i], nm, sizeof nm); if (strcmp(nm, name)) continue; }
+        if (area && !InArea(b[i], area)) continue;
         PushB(s, b[i]); lua_rawseti(s, -2, ++k);
     }
     return 1;
@@ -948,7 +952,7 @@ static int MakeRule(lua_State* s, int t, int forceId, int save)
     OptStr(s, t, "resource", r->res, sizeof r->res); OptStr(s, t, "type", r->type, sizeof r->type);
     OptStr(s, t, "building", r->name, sizeof r->name); OptStr(s, t, "source", r->source, sizeof r->source);
     OptStr(s, t, "research", r->research, sizeof r->research); OptStr(s, t, "text", r->text, sizeof r->text);
-    OptStr(s, t, "tag", r->tag, sizeof r->tag); r->tagBit = TagBit(r->tag, 1);
+    OptStr(s, t, "area", r->area, sizeof r->area); OptStr(s, t, "tag", r->tag, sizeof r->tag); r->tagBit = TagBit(r->tag, 1);
     r->kind = (int)OptNum(s, t, "kind", -1); r->category = (int)OptNum(s, t, "category", -1);
     r->eduBelow = OptNum(s, t, "education_below", -1); r->eduMin = OptNum(s, t, "education_min", -1);
     char cur[8]; OptStr(s, t, "currency", cur, sizeof cur); r->currency = !_stricmp(cur, "usd") ? 1 : !_stricmp(cur, "rub") ? 2 : 0;   // 1 = +0x58/+0x78 (dollars), 2 = +0x5C/+0x7C (roubles)
@@ -984,7 +988,7 @@ static void PushRule(lua_State* s, Rule* r)
     lua_pushinteger(s, r->id); lua_setfield(s, -2, "id");
     lua_pushstring(s, kTarget[r->target]); lua_setfield(s, -2, "target");
     SFIELD(r->res[0], "resource", r->res) SFIELD(r->type[0], "type", r->type) SFIELD(r->name[0], "building", r->name)
-    SFIELD(r->source[0], "source", r->source) SFIELD(r->tag[0], "tag", r->tag) SFIELD(r->research[0], "research", r->research) SFIELD(r->text[0], "text", r->text)
+    SFIELD(r->source[0], "source", r->source) SFIELD(r->tag[0], "tag", r->tag) SFIELD(r->area[0], "area", r->area) SFIELD(r->research[0], "research", r->research) SFIELD(r->text[0], "text", r->text)
     SFIELD(r->currency, "currency", r->currency == 1 ? "usd" : "rub") SFIELD(r->border, "border", r->border == 3 ? "west" : "east")
     NFIELD(r->kind >= 0, "kind", r->kind) NFIELD(r->category >= 0, "category", r->category)
     NFIELD(r->eduBelow >= 0, "education_below", r->eduBelow) NFIELD(r->eduMin >= 0, "education_min", r->eduMin)
@@ -1457,6 +1461,7 @@ static int GvDisp(unsigned rvaDisp, float* v) { int d = (int)((unsigned char*)v 
 #include "events.c"
 #include "weather.c"
 #include "calendar.c"
+#include "areas.c"
 // 0.13.4: a bug of the game. Technical services keep the buildings they serve in a list (+0xF90), and each of these knows its offices (+0xDA8). When such an
 // office is demolished, exe+0x181190 empties its own list with exe+0x17ACB0, but that function does not touch +0xDA8 (only 0x1948E0 does). The buildings keep a
 // pointer to memory that is free, and the next office that looks for work there reads it (exe+0x1B8320): crash some time later. The call for each
@@ -1505,7 +1510,7 @@ static void GvInstall(void)
         if (GvSig(0x197970, sHeal, 8)) g_gv[GV_HEAL].ok = GvDisp(0x197974, &g_near[1]);
         if (GvSig(0x27106F, sPol, 8)) g_gv[GV_POLICE].ok = GvDisp(0x271073, &g_near[2]);
     }
-    EvInstall(); WxInstall(); OfficeInstall();
+    EvInstall(); WxInstall(); OfficeInstall(); AreasInstall();
     g_gv[GV_CRIME].ok = H->installInlineHook(g_exe + 0x870FB0, (void*)CrimeDetour, (void**)&g_origCrime, sCrime, sizeof sCrime, "lua crime roll") != 0;
     g_gv[GV_TOUR].ok = H->installInlineHook(g_exe + 0x19DDB0, (void*)TourDetour, (void**)&g_origTour, sTour, sizeof sTour, "lua tourist count") != 0;
     g_gv[GV_SPORTH].ok = g_gv[GV_SPORTP].ok = H->installInlineHook(g_exe + 0x878270, (void*)PlanDetour, (void**)&g_origPlan, sPlan, sizeof sPlan, "lua daily plan") != 0;
@@ -1843,7 +1848,7 @@ static int l_game_value(lua_State* s)
 }
 static const luaL_Reg kFuncs[] = {
     {"print", l_print}, {"log", l_log},
-    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"calendar_stretch", l_calendar_stretch}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
+    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"areas", l_areas}, {"hide_city_stats", l_hide_city_stats}, {"calendar_stretch", l_calendar_stretch}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
@@ -1858,7 +1863,7 @@ static void NewState(void)
     memset(g_rules, 0, sizeof g_rules); g_nextId = 1; TagsClear(); Invalidate();
     g_resLastN = -1; g_nDone = 0; g_nNew = 0; g_nwear = 0;
     g_calLast = -1; g_calSum = g_dtSum = g_calPrev = 0; g_dayLenNew = g_dayKnown = 0; CalReset();
-    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
+    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nNoStats = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
     g_nOnly = 0; g_hpMeat = 0; g_hpTest = 0; g_hpFast = 1;
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
     WaterReset();

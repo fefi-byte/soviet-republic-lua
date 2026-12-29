@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.15.1). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.16.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 ## Contents
 1. Setup
@@ -194,6 +194,7 @@ factors(b)        -- what the rules currently do to building b
 | `building = "Building 279"` | buildings with this name (names are not unique!) – or a key `"type@x,z"` (from `b.key`) for exactly one building |
 | `education_below = 1` | average education of the workers present below 1 |
 | `education_min = 2` | average education at least 2 |
+| `area = "St.Anton"` or `area = b.area_key` | only buildings of this city/area (0.16.0). Use the key: players can rename areas |
 | `border = "west"` / `"east"` | customs houses of that border |
 | `currency = "rub"` / `"usd"` | prices: only this currency (default both) |
 | `research = "steel_production"` | research: only this research |
@@ -243,6 +244,7 @@ At the next production step. The cache is rebuilt on every rule change, on every
 ### Buildings
 ```lua
 local list = buildings{ type = "fabric_factory" }   -- also: kind =, resource =, name =, border =
+local c = buildings{ kind = 6, area = "St.Anton" }     -- factories of one city/area (0.16.0)
 local b = building("Building 279")                   -- by name (first match) or by key "type@x,z"
 ```
 
@@ -252,6 +254,7 @@ local b = building("Building 279")                   -- by name (first match) or
 | `b.key` | stable key (type@position), survives save/load |
 | `b.productivity` | current rate 0..1 |
 | `b.efficiency` | average of the last 10 steps (shown in the window) |
+| `b.area`, `b.area_key` | name of the city/area it belongs to, and its key (position, survives save/load and renaming; 0.16.0). `areas()` lists all: `{ key, name, x, z, buildings }` |
 | `b.under_construction` | still a building site |
 | `b.demolished` | the order to demolish it has been given (0.14.3) |
 | `b.workers`, `b.worker_limit`, `b.professional_limit` | workers present, sliders for workers and professionals (0.14.3) |
@@ -679,6 +682,7 @@ If several scripts set the same value, the last one counts. Allowed are 0 to 20 
 ### 10.5 Windows
 
 - The factory window shows the amounts the factory really works with, including `output` and `input` rules.
+- `hide_city_stats("/my_hall")` (0.16.0): your own building of kind 39 (town hall) keeps staff, power and so on in its window, but not the statistics and diagrams.
 - `window_status(b, text [, "#RRGGBB"])`: one line at the top of the factory window, `nil` removes it.
 - Windows of your own and changes to the game's windows: section 13.
 

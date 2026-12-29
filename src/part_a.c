@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.15.1"
+#define VERSION "0.16.0"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -260,6 +260,7 @@ typedef struct {
     int border;                     // customs: 0 any, 3 west, 4 east (building+0x9EC)
     char text[160];                 // status_text
     char tag[32]; unsigned tagBit;   // 0.5.2: only buildings with this tag (building_tag)
+    char area[96];                  // 0.16.0: only buildings of this city/area (key or name)
 } Rule;
 #define MAXRULES 512
 static Rule g_rules[MAXRULES]; static int g_nextId = 1;
@@ -309,6 +310,8 @@ static unsigned BTags(unsigned char* b) { TagEnt* e = TagSlot(b, 0); return e ? 
 static void TagsClear(void) { if (g_tags) memset(g_tags, 0, TAGS_N * sizeof(TagEnt)); g_nTagName = 0; }
 static int IsStop(Rule* x) { return (x->hasSet && x->set <= 0) || (!x->hasSet && x->mul <= 0); }
 static int BuildingRule(int t) { return t != Z_BASEPRICE && t != Z_PRICE && t != Z_RESEARCH; }
+static int InArea(unsigned char* b, const char* want);            // areas.c
+static unsigned char* AreaOf(unsigned char* b); static void AreaKey(unsigned char* p, char* out, int n); static void AreaName(unsigned char* p, char* out, int n); static int TypeFits(const char* n, const char* pat);
 static int RuleMatches(Rule* r, unsigned char* b, unsigned char* t, float edu, int haveEdu)
 {
     if (r->kind >= 0 && Kind(t) != r->kind) return 0;
@@ -316,6 +319,7 @@ static int RuleMatches(Rule* r, unsigned char* b, unsigned char* t, float edu, i
     if (r->border && (!rd(b + B_BORDER, 4) || *(int*)(b + B_BORDER) != r->border)) return 0;
     if (r->type[0] && !TypeIs(t, r->type)) return 0;
     if (r->name[0]) { char nm[200]; if (strchr(r->name, '@')) Key(b, nm, sizeof nm); else BName(b, nm, sizeof nm); if (strcmp(nm, r->name)) return 0; }
+    if (r->area[0] && !InArea(b, r->area)) return 0;
     if ((r->eduBelow >= 0 || r->eduMin >= 0) && !haveEdu) return 0;
     if (r->eduBelow >= 0 && !(edu < r->eduBelow)) return 0;
     if (r->eduMin >= 0 && !(edu >= r->eduMin)) return 0;
@@ -1067,7 +1071,7 @@ static void ResearchTick(void)
                 if (!q->used || q->target != Z_RESEARCH) continue;
                 if (q->research[0] && strcmp(q->research, (char*)r)) continue;
                 if (q->category >= 0 && *(int*)(r + 0x40) != q->category) continue;
-                if ((q->kind >= 0 || q->type[0] || q->name[0] || q->eduBelow >= 0 || q->eduMin >= 0) && (!t || !RuleMatches(q, g, t, edu, nw > 0))) continue;
+                if ((q->kind >= 0 || q->type[0] || q->name[0] || q->area[0] || q->tag[0] || q->eduBelow >= 0 || q->eduMin >= 0) && (!t || !RuleMatches(q, g, t, edu, nw > 0))) continue;
                 d = Apply(q, d); }
             if (d < 0) d = 0;
             *p = (float)(last + d);

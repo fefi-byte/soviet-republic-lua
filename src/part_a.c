@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.13.4"
+#define VERSION "0.14.0"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -904,7 +904,8 @@ static void PriceFinalDetour(void* world)
     if (g_hasPriceRules && (n = Resources(&r)) > 0 && n <= 512)
         for (int i = 0; i < n; ++i) {
             unsigned char* x = r + i * R_STRIDE;
-            for (int k = 0; k < MAXRULES; ++k) { Rule* q = &g_rules[k];
+            for (int kk = 0; kk < 2 * MAXRULES; ++kk) { int k = kk % MAXRULES; Rule* q = &g_rules[k];      // 0.14.0: first all factors, then set - a fixed price stays fixed
+                if (q->hasSet != (kk >= MAXRULES)) continue;
                 if (!q->used || q->target != Z_PRICE || (q->res[0] && _stricmp(q->res, (char*)x))) continue;
                 // +0x58 = dollar, +0x5C = rouble (proof: the customs window shows $ from +0x60 = +0x58 * 0.95/1.05)
                 // The price list in the customs window (+0x60 $, +0x64 rouble) is calculated by the game before us - take it along.

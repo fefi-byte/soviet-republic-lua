@@ -168,7 +168,7 @@ factors(b)        -- what the rules currently do to building b
 | `output` | output amounts of the recipe (t/day at 100 %) | factory step, type recipe `+0x8C8` |
 | `input` | input amounts of the recipe (t/day at 100 %) | factory step, type recipe `+0x898` |
 | `base_price` | base price before the price pass – runs through every production chain. Only raw resources have a base price (oil, raw iron, bauxite, wood, …); processed goods have 0. Plants are priced by a special rule and ignore it | price pass `0x2C4E90` |
-| `price` | market price after the price pass – this resource only | price pass |
+| `price` | market price after the price pass – this resource only. `set` fixes the price, factors of other rules do not change it (0.14.0) | price pass |
 | `research` | research progress gained (per day) | progress `+0x120` of the research |
 | `machine_wear` | how fast the machines wear (factor on the loss of machine life) | building `+0xED8` |
 | `building_wear` | how fast the building wears (factor on the increase) | building `+0xEC8` |
@@ -540,7 +540,7 @@ on_weather(function(e) if e.name == "snow" and e.started then ... end end)     -
 - The game has a cycle of 13 days with one night of about three days. It does not rain during sunset and night; rain that was started goes on in the morning if it has days left.
 - Works together with the plugin Calendar Synchronizer (`daynight.dll`) and follows its days and nights (from 0.13.3; before, one switched the other off).
 - What was started goes on after loading. `game_value` has to be set again like all of them.
-- While it snows, the roads fill up within a day. Snow on the roads slows down vehicles, rain does not. The snow on the roads stays until it is cleared or spring comes.
+- While it snows, the roads fill up within a day. Snow on the roads slows down vehicles (according to the texts of the game), rain does not (measured). The snow on the roads stays until it is cleared or spring comes.
 - Example with buttons in the settings window, a snowstorm and a cold wave: `examples/mods/weather`.
 
 ## 6. Actions

@@ -39,13 +39,23 @@ New since 0.9.1: a small waterworks for the first town, the events of the game a
 - a tab for every mod with only its own entries
 - headings, lines of text and buttons between the values
 
-**Own windows** (window.dll 1.8)
+**Windows** (window.dll 1.9)
+- `win:insert{ text = ..., on_click = fn }`: a button in the middle of a window of the game
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through
 
 **Mods from the Steam workshop**
 - mods in workshop items (`<item>/plugins/lua/mods/<mod>/`) are found; buildings lie in the item as usual
 - `research_only` and `show_storage` also take the end of a type name (`"/my_lab"`), so the number of the item does not matter
+
+**Cities and areas**
+- `areas()` lists cities and areas, `building.area_key` names the one a building belongs to
+- `rule{ area = key, ... }`: a rule for one city or area only
+- `hide_city_stats(type)`: a building made from a town hall without the tabs with statistics
+
+**Rules**
+- `factors(b).sources` and `.details`: which rule does how much to a building
+- rules by education look at the workers several times a day, not only at midnight
 
 **Calendar**
 - `calendar_stretch(3.6)`: a day of the calendar takes 3.6 times as long, only the date goes slower. Another calendar mod has priority

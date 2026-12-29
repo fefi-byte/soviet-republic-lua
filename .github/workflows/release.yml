@@ -13,11 +13,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ziglang==0.17.1
+      - run: pip install ziglang==0.17.1 numpy==2.2.4
       - name: Tag and version must match
         run: test "${GITHUB_REF_NAME}" = "v$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' src/part_a.c)"
       - name: Build
         run: ZIG="python3 -m ziglang" ./build.sh
+      - name: Building of the small waterworks
+        run: python3 tools/starter_buildings.py
       - name: Package
         run: python3 tools/package.py
       - name: Release

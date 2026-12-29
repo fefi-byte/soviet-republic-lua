@@ -13,7 +13,9 @@ install = f"""WRSR Lua {version} for Workers & Resources: Soviet Republic 1.2.0.
    Goods of your own also need   resources=1
 3. The examples are in plugins/lua/examples and are not loaded from there. To try one, copy a script
    to plugins/lua, or a folder from examples/mods to plugins/lua/mods.
-4. Messages and errors are in tesmioloader.log, prefix "lua".
+4. Small waterworks (optional): copy "media_soviet" over the one of the game and the folder waterworks from
+   examples/mods to plugins/lua/mods.
+5. Messages and errors are in tesmioloader.log, prefix "lua".
 
 Reference: WRSR_Lua_Docs.md
 Source code: https://github.com/fefi-byte/soviet-republic-lua (GPL-3.0, see LICENSE)

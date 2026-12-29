@@ -1,18 +1,15 @@
 **New names:** `lua.dll` is now `LuaApiWaR.dll`, `fenster.dll` is now `window.dll`. Please delete the two old files and set `LuaApiWaR=1` and `window=1` in `tesmioloader.ini`. Scripts, mods and saves stay as they are.
 
-New since 0.9.1: a small waterworks for the first town, the events of the game and the weather under your control, longer calendar days, consumption and wear you can adjust, mods straight from the workshop.
+New since 0.9.1: the events of the game and the weather under your control, longer calendar days, consumption and wear you can adjust, mods straight from the workshop.
 
-**Install:** unpack, copy the folder `tesmioloader` over the one of the TesmioLoader, set `LuaApiWaR=1` and `window=1` under `[plugins]` in `tesmioloader.ini`. Details are in `INSTALL.txt`. Your own scripts and settings stay.
+**This download is the API and nothing else:** `LuaApiWaR.dll`, `window.dll` and the licences. No buildings, no goods, no scripts.
 
-**Small waterworks**
-- a real treatment plant for the game: usual window, 5 workers, power, chemicals (25 % more per m³ than the small plant of the game, by truck)
-- about 65 m³ of clean water per day from a well of its own
-- supplies all buildings within 250 m without pipes, pump or substation; "show connections" shows them with their distance
-- free, finished at once, at most 3
-- the building is in the folder `media_soviet`: copy it over `media_soviet` of the game, and `examples/mods/waterworks` to `plugins/lua/mods`
-- own model, nothing taken from the game
-- can be built from the start, no research needed
-- for scripts: `water_supply{ type = ... }`
+**Install:** copy the folder `tesmioloader` over the one of the TesmioLoader, set `LuaApiWaR=1` and `window=1` under `[plugins]` in `tesmioloader.ini` (for own goods also `resources=1`). Your own scripts and settings stay.
+
+**Docs and examples:** [reference](https://github.com/fefi-byte/soviet-republic-lua/blob/main/docs/WRSR_Lua_Docs.md), [examples](https://github.com/fefi-byte/soviet-republic-lua/tree/main/examples)
+
+**Water**
+- `water_supply{ type = ... }`: a treatment plant of your own gets raw water by itself and supplies all buildings within 250 m, no pipes, no pump, no substation
 
 **Events of the game**
 - `game_value("epidemics" | "price_events" | "earthquakes", x)`: how often they come, 0 = never

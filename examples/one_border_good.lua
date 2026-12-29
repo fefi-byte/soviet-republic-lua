@@ -1,7 +1,7 @@
 -- one_border_good.lua: a good that is only traded at one border.
 --   * only at western customs houses, not visible at all at eastern ones
 --   * a fixed price as long as no building in the game produces it (otherwise the price would be 0)
--- Needs a good of your own, e.g. "special_parts" made with resource_add (examples/mods/furniture shows how).
+-- Needs a good of your own, e.g. "special_parts" made with resource_add (examples/mods/books shows how).
 -- Console: = customs_stats()  -> entries added and removed at customs houses
 
 local GOOD = "special_parts"

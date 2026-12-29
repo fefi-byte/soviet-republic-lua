@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.17.1). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.17.2). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 ## Contents
 1. Setup
@@ -370,7 +370,7 @@ need_add{
 - Levels are saved as `needs.bin` in the save folder. Children take over the level of their parents. Tourists, prisoners and orphans have no need of their own.
 - A shop needs a shelf for the good: `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 furniture` in the building.ini of a `$TYPE_SHOP`.
 - Create the good itself with `resource_add` (section 5.3).
-- Complete example: `examples/mods/furniture` ; the buildings are made by `tools/furniture_buildings.py`.
+- Example: `examples/mods/books`. Factory and shop are workshop buildings of your own, they are not part of the API.
 
 ### 5.3 Your own good (`resource_add`, 0.7.1)
 
@@ -446,7 +446,7 @@ Pipes still work: the plant can give water to normal substations. `water_supply_
 
 Tested in the running game (0.9.2): placing with distances, workers, power, chemicals, supply of 21 buildings, saving and loading. Not tested: delivery of chemicals by truck.
 
-Ready-made: building `free_waterworks` (`tools/starter_buildings.py`; free, 5 workers, about 65 m³ per day, 25 % more chemicals per m³ than the small plant of the game) with the mod `examples/mods/waterworks`.
+The building is a workshop building of your own with `$TYPE_WATER_TREATMENT`, it is not part of the API.
 
 ### 5.6 Events of the game (`on_game_event`, `game_event_start`, 0.9.2)
 
@@ -734,10 +734,9 @@ Not tested in the running game: loans with `calendar_stretch`, snow slowing down
 | `ui_demo.lua`, `ui_building_window.lua`, `ui_replace_text.lua` | windows |
 | `research/example.lua` | own research |
 | `mods/example_mod` | structure of a mod |
-| `mods/furniture`, `mods/books` | own needs and goods |
+| `mods/books` | own needs and goods |
 | `mods/supply` | happiness by supply |
 | `mods/weather` | rain, snow, snowstorm and temperature from the settings window |
-| `mods/waterworks` | a treatment plant that supplies the buildings around it; the building is made by `tools/starter_buildings.py` |
 | `mods/rearrange_windows` | changing the game's windows |
 
 To try one, copy it from `examples` to `plugins/lua` (a mod to `plugins/lua/mods`) and load the save again.

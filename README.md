@@ -1,6 +1,6 @@
 # WRSR Lua
 
-Lua 5.4 for **Workers & Resources: Soviet Republic 1.2.0.9**. Your scripts run the republic, comrade: recipes, prices, wear, citizens, weather, the calendar. A plugin for **TesmioLoader 0.4.6** (API 4). Current version: **0.17.1**.
+Lua 5.4 for **Workers & Resources: Soviet Republic 1.2.0.9**. Your scripts run the republic, comrade: recipes, prices, wear, citizens, weather, the calendar. A plugin for **TesmioLoader 0.4.6** (API 4). Current version: **0.17.2**.
 
 ```lua
 -- plugins/lua/mods/mymod/main.lua
@@ -67,7 +67,7 @@ Found something? Open an issue with `tesmioloader.log`, your version and what yo
 
 ## Install
 
-The [release](https://github.com/fefi-byte/soviet-republic-lua/releases) may be older than this repo, the version is in its name.
+The [release](https://github.com/fefi-byte/soviet-republic-lua/releases) holds the API and nothing else: `LuaApiWaR.dll`, `window.dll` and the licences. No buildings, no goods, no scripts. It may be older than this repo, the version is in its name.
 
 1. Copy `LuaApiWaR.dll` and `window.dll` to `tesmioloader/plugins/`.
 2. `tesmioloader.ini`, section `[plugins]`: `LuaApiWaR=1` and `window=1`. For own goods also `resources=1`.
@@ -89,8 +89,8 @@ tests/run.sh        # checks that work without the game (Linux)
 |---|---|
 | `src/` | the plugin: core `part_a.c`, Lua functions `part_b.c`, one file per area, Lua 5.4.7 unchanged in `src/lua` |
 | `window/` | `window.dll`, draws the windows. Other plugins can use it without Lua |
-| `examples/` | scripts and complete mods to copy, list in section 11 of the docs |
-| `tools/` | make the buildings for the examples. The furniture factory and shop come from the models of your own game, so they are not in here |
+| `examples/` | scripts and small mods to copy, text only, list in section 11 of the docs |
+| `tools/` | `package.py` packs the release |
 | `docs/` | reference |
 
 ## Licence

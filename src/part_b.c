@@ -1003,6 +1003,14 @@ static int l_factors(lua_State* s)   // what the rules do to this building right
     if (!c) return 1;
     lua_pushnumber(s, c->pSet ? c->pVal : c->pMul); lua_setfield(s, -2, c->pSet ? "productivity_set" : "productivity_mul");
     if (c->pAdd) { lua_pushnumber(s, c->pAdd); lua_setfield(s, -2, "productivity_add"); }
+    // 0.15.1: education the rules were chosen by, and the factor on productivity by source
+    if (c->nw > 0) { lua_pushnumber(s, c->edu); lua_setfield(s, -2, "education"); }
+    lua_newtable(s); unsigned char* t = TypeOf(b);
+    for (int r = 0; t && r < MAXRULES; ++r) { Rule* x = &g_rules[r];
+        if (!x->used || x->target != Z_PRODUCTIVITY || x->hasSet || x->mul == 1 || !RuleMatches(x, b, t, c->edu, c->nw > 0)) continue;
+        const char* q = x->source[0] ? x->source : "?"; lua_getfield(s, -1, q); double m = lua_isnumber(s, -1) ? lua_tonumber(s, -1) : 1; lua_pop(s, 1);
+        lua_pushnumber(s, m * x->mul); lua_setfield(s, -2, q); }
+    lua_setfield(s, -2, "sources");
     lua_pushboolean(s, c->stop); lua_setfield(s, -2, "stopped");
     lua_pushboolean(s, c->customsClosed); lua_setfield(s, -2, "customs_closed");
     lua_pushnumber(s, c->machMul); lua_setfield(s, -2, "machine_wear_mul");

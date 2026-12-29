@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.15.0"
+#define VERSION "0.15.1"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -275,6 +275,7 @@ typedef struct {
     int status;                                  // index + 1 of a status_text rule
     int nOut, nIn; ResMod out[8], in[8];
     int lqSet; float lqVal, lqMul, lqAdd;        // 0.5.4: living_quality (Wohnwert +0xEB4)
+    float edu; int nw;                           // 0.15.1: education and number of the workers the rules were chosen by
 } Cache;
 #define CACHE 65536
 static Cache* g_cache;
@@ -343,7 +344,7 @@ static Cache* GetCache(unsigned char* b)
             double t0 = QpcMs(); int rdb = RdBegin();
             memset(c, 0, sizeof *c); c->b = b; c->gen = g_gen; c->pMul = 1; c->machMul = 1; c->wearMul = 1; c->lqMul = 1;
             unsigned char* t = TypeOf(b); if (!t) { RdEnd(rdb); return c; }
-            int nw = 0; float edu = AvgEducation(b, &nw);
+            int nw = 0; float edu = AvgEducation(b, &nw); c->edu = edu; c->nw = nw;
             for (int r = 0; r < MAXRULES; ++r) {
                 Rule* x = &g_rules[r];
                 if (!x->used || !BuildingRule(x->target) || !RuleMatches(x, b, t, edu, nw > 0)) continue;
@@ -1042,6 +1043,8 @@ static void CalendarTick(void)
     float limit = *(float*)(g_exe + 0x952064); if (!(limit > 0.1f && limit < 100000)) return;
     double dt = ((float (*)(void*, float, char, char))*slot)(g_exe + 0xA1EEF0, 0.001f, 0, 0);
     CalendarStep(Today(), *(float*)(w + 0x5C4), dt, limit);
+    // 0.15.1: rules by education look at the workers again after 60 units of game time, not only when the date changes (longer calendar days)
+    static double since; if (dt > 0 && dt < 60 && (since += dt) >= 60) { since = 0; InterlockedIncrement(&g_gen); }
 }
 static int ByCalendar(const char* n) { for (int i = 0; i < g_nRcal; ++i) if (!strncmp(n, g_rcal[i], strlen(g_rcal[i]))) return 1; return 0; }
 static int g_doneQ[64]; static int g_nDone;

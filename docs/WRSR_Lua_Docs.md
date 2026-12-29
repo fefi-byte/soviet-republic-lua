@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.15.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.15.1). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 ## Contents
 1. Setup
@@ -162,6 +162,8 @@ rules()           -- list of all active rules
 factors(b)        -- what the rules currently do to building b
 ```
 
+`factors(b).sources` (0.15.1) lists the factor on productivity by `source` of the rules, `factors(b).education` the average education they were chosen by (it is looked at once per 60 units of game time; `b.education` is the value of this moment).
+
 ### Targets
 
 | target | Acts on | Where in the game |
@@ -224,7 +226,7 @@ Without `save`, a rule is **only saved if it has a duration**. Rules a script cr
 After all `output`/`input` rules a factory may not put out more tonnes than it takes in. Electricity and heat do not count. Recipes that already put out more than they take in in the original game keep their original ratio – the rules just cannot push them further. If the rules would exceed the limit, the inputs are raised until it fits exactly. `mass_cap(false)` switches it off until the next script reload; `debug_counts().mass_capped` counts the capped factory steps.
 
 ### When do changes apply?
-At the next production step. The cache is rebuilt on every rule change and on every new game day (so the workforce's education is updated daily).
+At the next production step. The cache is rebuilt on every rule change, on every new game day and after 60 units of game time (so the workforce's education is updated daily, also with longer calendar days).
 
 ## 5. Reading game data
 

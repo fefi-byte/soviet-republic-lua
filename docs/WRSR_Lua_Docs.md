@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `lua` (version 0.12.2).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.15.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 ## Contents
 1. Setup
@@ -70,6 +70,8 @@ A script runs once from top to bottom when a save is loaded. It creates rules an
 | `on_load(fn)` | after a save was loaded and all scripts ran |
 | `on_research_done(fn(research))` | when a research reaches 100 % |
 | `on_building_built(fn(building))` | when a building is finished (free ones: when placed; checked about once per second) |
+| `on_construction_started(fn(building))` | when a building site is placed. Sites that were already in the save are not reported |
+| `on_building_window(fn(building, win))` | when the window of a building opens (section 13.1) |
 | `on_weather(fn(event))` | when rain or snow begins or ends (section 5.8) |
 | `on_game_event(fn(event))` | before an epidemic, a price jump or an earthquake of the game begins; can change or refuse it (section 5.6) |
 
@@ -248,6 +250,7 @@ local b = building("Building 279")                   -- by name (first match) or
 | `b.key` | stable key (type@position), survives save/load |
 | `b.productivity` | current rate 0..1 |
 | `b.efficiency` | average of the last 10 steps (shown in the window) |
+| `b.under_construction` | still a building site |
 | `b.demolished` | the order to demolish it has been given (0.14.3) |
 | `b.workers`, `b.worker_limit`, `b.professional_limit` | workers present, sliders for workers and professionals (0.14.3) |
 | `b.workers_needed`, `b.professionals_needed` | values of the building type |
@@ -356,6 +359,7 @@ need_add{
 | `need_add{...}` | registers the need; call it in every load (like rules, needs are not remembered). At most 6 needs, each with its own good |
 | `need_set(id, {...})` | changes any of the fields while the game runs; `active = false` freezes the need and removes it from the windows |
 | `need_info(id[, building])` | `level`, `citizens`, and since loading `wished`, `buyers`, `missed`, `full` (list already had 7 entries), `bought` (tons); `available` = the good exists. With a building: level of the people there and `living_quality`, the change by it (0.05 = +5 %) |
+| `need_list()` | the active needs: list of `{ id, title, icon }` |
 
 - **Shown by itself**, nothing to do in the script: citizen window, residential building, population overview and the happiness tooltip in the top bar (value, and trips in vain of today and yesterday under "Reasons for decrease").
 - Levels are saved as `needs.bin` in the save folder. Children take over the level of their parents. Tourists, prisoners and orphans have no need of their own.
@@ -599,7 +603,7 @@ A command starting with `=` returns the expression: `= world.year`.
 - The building list used for validity checks is re-sorted at most once per second.
 - `machine_wear`/`building_wear` rules: the affected buildings are collected once per day; only those are touched per tick.
 - `base_price`/`price` and `customs` share their hooks with the resources plugin – with both active, the second one to load cannot hook and logs a warning.
-- Not yet: citizens' demand (e.g. a TV wave), harvests.
+- Harvests cannot be changed directly. Only `calendar_stretch` changes the growth of the fields, so that it keeps its pace.
 
 ## 10. More functions
 
@@ -700,7 +704,11 @@ New in 0.9.1, tested the same way: compressed saves, switching between saves and
 
 New in 0.9.2, measured in the running game with 14,500 citizens (factor 1 against others): events started, stopped, changed, refused, saved and loaded, messages, no events in 49 days with frequency 0; food, meat and alcohol leaving the shops, wear of clothes, electricity and water at home, electricity of other buildings, heat produced in winter, fuel, wear and speed of vehicles (all and single types), aging, births, life expectancy. Not tested: events of campaign scripts, trains, ships and aircraft on their own.
 
-The mod Exhaust Filters works together with this plugin, also with goods of your own: see 10.1.
+The mod Exhaust Filters works together with this plugin, also with goods of your own: see 12.1.
+
+New since 0.10, measured in the running game: mods from workshop items, service vans (6 of 6 to different targets, saving with jobs running), weather on command and its end, settings with tabs, own needs in living quality, factories above 100 %, fixed prices during a rouble crisis, demolished technical services (with and without the fix), length of a calendar day (1.00 without, 13.00 with Calendar Synchronizer), `calendar_stretch` 3.6 (notices, fields, day and night, pollution, another plugin in charge), research by the calendar.
+
+Not tested in the running game: loans with `calendar_stretch`, snow slowing down vehicles, a filter workshop in the first seconds after its construction. `debug_*` functions are for the author's tests and may change at any time.
 
 ## 11. Examples
 
@@ -723,6 +731,7 @@ The mod Exhaust Filters works together with this plugin, also with goods of your
 | `mods/furniture`, `mods/books` | own needs and goods |
 | `mods/supply` | happiness by supply |
 | `mods/weather` | rain, snow, snowstorm and temperature from the settings window |
+| `mods/waterworks` | a treatment plant that supplies the buildings around it; the building is made by `tools/starter_buildings.py` |
 | `mods/rearrange_windows` | changing the game's windows |
 
 To try one, copy it from `examples` to `plugins/lua` (a mod to `plugins/lua/mods`) and load the save again.
@@ -733,7 +742,7 @@ Identified so far: 2 residential · 3 shop · 4 school · 5 storage · 6 factory
 
 ---
 
-### 10.1 Service vehicles (`service_*`, 0.11.0)
+### 12.1 Service vehicles (`service_*`, 0.11.0)
 
 A service building sends a van with workers to other buildings. The van is real, the effect is up to the script. The building is a repair office (kind 108); take `building.ini` of a repair office of the game as a model.
 
@@ -781,6 +790,8 @@ w:image { tex="editor/window_eye.png", w=48, h=48 }
 - Colours: `0xAARRGGBB` or `"#RRGGBB"`. Font sizes: the nearest font of the game (13.6 / 17.6 / 19.2 / 20 / 24 / 32).
 - Callbacks (`on_click`, `on_change`, `on_close`) run in the game tick, also while the game is paused.
 - **Reload:** when a file in `plugins/lua` is saved, the plugin rebuilds the Lua state after about 1 s, as on loading: `data`, `building_data` and saved rules stay, windows are created anew. No restart of the game needed.
+
+`ui.open_research_tree()` opens the research tree of the game.
 
 ### 13.1 Rows in building windows (`on_building_window`)
 

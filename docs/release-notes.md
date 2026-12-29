@@ -1,6 +1,6 @@
 **New names:** `lua.dll` is now `LuaApiWaR.dll`, `fenster.dll` is now `window.dll`. Please delete the two old files and set `LuaApiWaR=1` and `window=1` in `tesmioloader.ini`. Scripts, mods and saves stay as they are.
 
-New: a small waterworks for the first town, the events of the game under your control, and consumption and wear you can adjust.
+New since 0.9.1: a small waterworks for the first town, the events of the game and the weather under your control, longer calendar days, consumption and wear you can adjust, mods straight from the workshop.
 
 **Install:** unpack, copy the folder `tesmioloader` over the one of the TesmioLoader, set `LuaApiWaR=1` and `window=1` under `[plugins]` in `tesmioloader.ini`. Details are in `INSTALL.txt`. Your own scripts and settings stay.
 
@@ -39,13 +39,18 @@ New: a small waterworks for the first town, the events of the game under your co
 - a tab for every mod with only its own entries
 - headings, lines of text and buttons between the values
 
-**Own windows** (window.dll 1.7)
+**Own windows** (window.dll 1.8)
 - a click on a window no longer selects the building behind it, and that building is no longer outlined
 - the text of a covered window no longer shines through
 
 **Mods from the Steam workshop**
 - mods in workshop items (`<item>/plugins/lua/mods/<mod>/`) are found; buildings lie in the item as usual
 - `research_only` and `show_storage` also take the end of a type name (`"/my_lab"`), so the number of the item does not matter
+
+**Calendar**
+- `calendar_stretch(3.6)`: a day of the calendar takes 3.6 times as long, only the date goes slower. Another calendar mod has priority
+- `world.day_length`, `on_day_length`: how long a day is, whichever plugin changes it
+- `research_calendar`: research by the calendar
 
 **Vehicle types**
 - `vehicle_set(filter, { fuel, tank, speed, power, capacity, wear, cost, from, to })` for single types, a kind or all
@@ -62,7 +67,15 @@ New: a small waterworks for the first town, the events of the game under your co
 **Exhaust Filters** (workshop item 3856890137)
 - the Lua API takes over the control of its filter workshop; it now also works together with goods of your own
 
+**Rules and buildings**
+- a price rule with `set` stays fixed, whatever other rules do
+- own needs can change the living quality of the home (`living_quality`)
+- `b.professional_limit`, `b.demolished`
+- in labs without student places all professors do research
+
 **Fixed**
+- crash of the game some time after demolishing technical services that still served buildings
+- a filter workshop or service building took vehicles in for repair until a few seconds after its construction
 - `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save
 - buildings that are finished at once (without `$COST_`) had no power, heat and water until the save was loaded again; this is a bug of the game and affects such buildings of other mods too
 
@@ -70,3 +83,4 @@ New: a small waterworks for the first town, the events of the game under your co
 - only game version 1.2.0.9; on any other version the plugin stays off
 - a save made with goods of your own needs these goods from then on; the plugin warns before the game would crash
 - make a copy of your saves before you try new scripts
+- everything else: "Known trouble" in the README

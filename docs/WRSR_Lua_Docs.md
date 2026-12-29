@@ -682,6 +682,8 @@ Switches in `lua.ini`, section `[lua]`; 0 leaves the game as it is.
 | `fix_car_loyalty = 1` | owners of cars were pulled towards 8 % loyalty instead of 80 % |
 | `fix_car_dealer = 1` | the last applicant got the car instead of the best one |
 
+Always on (0.13.4): demolishing technical services that still serve buildings left pointers behind; the game could crash some time later.
+
 ### 10.7 What has been tested
 
 Version 0.9.0 was tested in the running game without other Lua mods, with a save of 14,500 citizens: all examples load, settings window, own windows and clicks, rearranged windows, own goods and needs (purchases included), own research in the tree, events, saving and loading. Not or only partly tested:

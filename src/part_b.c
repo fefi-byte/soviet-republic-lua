@@ -1444,6 +1444,23 @@ static int GvJump(unsigned rva, unsigned char* st, unsigned char* c, int k, int 
 static int GvDisp(unsigned rvaDisp, float* v) { int d = (int)((unsigned char*)v - (g_exe + rvaDisp + 4)); return MedPoke(g_exe + rvaDisp, &d, 4); }
 #include "events.c"
 #include "weather.c"
+// 0.13.4: a bug of the game. Technical services keep the buildings they serve in a list (+0xF90), and each of these knows its offices (+0xDA8). When such an
+// office is demolished, exe+0x181190 empties its own list with exe+0x17ACB0, but that function does not touch +0xDA8 (only 0x1948E0 does). The buildings keep a
+// pointer to memory that is free, and the next office that looks for work there reads it (exe+0x1B8320): crash some time later. The call for each
+// building of the list goes through here now.
+static void OfficeGone(void* w, unsigned char* office, unsigned char* served)
+{
+    if (served && office) ((void (*)(void*, void*))(g_exe + 0x111350))(office, served + 0xDA8);            // takes a pointer out of a list, nothing if it is not in it
+    ((void (*)(void*, void*, void*))(g_exe + 0x17ACB0))(w, office, served);
+}
+static void OfficeInstall(void)
+{
+    static const unsigned char s[17] = { 0x4C,0x8B,0x87,0x90,0x0F,0x00,0x00, 0x4D,0x8B,0x04,0xD8, 0x48,0x8B,0xD7, 0x48,0x8B,0xCE }, er[1] = { 0xE8 };
+    unsigned char* st = GvSig(0x181430, s, 17) && GvSig(0x181441, er, 1) ? (unsigned char*)H->allocNear(g_exe + 0x181000, 32) : 0, c[12] = { 0x48,0xB8 }; int d; DWORD old; void* fn = (void*)OfficeGone;
+    memcpy(&d, g_exe + 0x181442, 4); if (!st || 0x181446 + d != 0x17ACB0 || !VirtualProtect(st, 32, PAGE_EXECUTE_READWRITE, &old)) { LOG("demolished technical services: not fixed"); return; }
+    memcpy(c + 2, &fn, 8); c[10] = 0xFF; c[11] = 0xE0; memcpy(st, c, 12); FlushInstructionCache(GetCurrentProcess(), st, 12);      // mov rax, OfficeGone; jmp rax
+    d = (int)(st - (g_exe + 0x181446)); LOG("demolished technical services: %s", MedPoke(g_exe + 0x181442, &d, 4) ? "fixed" : "not fixed");
+}
 static void GvInstall(void)
 {
     static const unsigned char sSick[15] = { 0xFF,0x15,0xA8,0x5D,0x03,0x00, 0x99, 0xF7,0xFB, 0xF3,0x45,0x0F,0x10,0x8E,0xE0 };
@@ -1475,7 +1492,7 @@ static void GvInstall(void)
         if (GvSig(0x197970, sHeal, 8)) g_gv[GV_HEAL].ok = GvDisp(0x197974, &g_near[1]);
         if (GvSig(0x27106F, sPol, 8)) g_gv[GV_POLICE].ok = GvDisp(0x271073, &g_near[2]);
     }
-    EvInstall(); WxInstall();
+    EvInstall(); WxInstall(); OfficeInstall();
     g_gv[GV_CRIME].ok = H->installInlineHook(g_exe + 0x870FB0, (void*)CrimeDetour, (void**)&g_origCrime, sCrime, sizeof sCrime, "lua crime roll") != 0;
     g_gv[GV_TOUR].ok = H->installInlineHook(g_exe + 0x19DDB0, (void*)TourDetour, (void**)&g_origTour, sTour, sizeof sTour, "lua tourist count") != 0;
     g_gv[GV_SPORTH].ok = g_gv[GV_SPORTP].ok = H->installInlineHook(g_exe + 0x878270, (void*)PlanDetour, (void**)&g_origPlan, sPlan, sizeof sPlan, "lua daily plan") != 0;

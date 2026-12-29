@@ -953,10 +953,18 @@ static int IsVehicleScrubber(unsigned char* b)
     return ty && rd(ty + T_KIND, 4) && *(int*)(ty + T_KIND) == KIND_REPAIR;
 }
 static int IsMine(unsigned char* b) { for (int i = 0; i < g_n; ++i) if (g_s[i].b == b) return 1; return 0; }
-int svc_is_office(unsigned char* b); int svc_running(unsigned char* office);
+int svc_is_office(unsigned char* b); int svc_running(unsigned char* office); static int SvcTypeMatch(unsigned char* b);
+static int IsWorkshopType(unsigned char* b)       // name of the building type ends like the filter workshop
+{
+    unsigned char* ty = rd(b + B_TYPE, 8) ? *(unsigned char**)(b + B_TYPE) : 0;
+    if (!ty || !rd(ty, 0x100)) return 0;
+    size_t ls = strlen(s_bldSuffix), lt = strnlen((const char*)ty, 0x100);
+    return ls && lt >= ls && !memcmp(ty + lt - ls, s_bldSuffix, ls);
+}
 static void JobScanDetour(void* a, unsigned char* office, int n)
 {
-    if (s_vehicles && office && ((IsMine(office) && IsVehicleScrubber(office)) || svc_is_office(office))) return;   // no ordinary repair jobs
+    // by type, not by our lists: those are refreshed every few seconds, and a workshop just finished took vehicles in for repair until then (0.14.3)
+    if (s_vehicles && office && (IsMine(office) || IsWorkshopType(office) || SvcTypeMatch(office)) && IsVehicleScrubber(office)) return;   // no ordinary repair jobs
     g_origJobScan(a, office, n);
 }
 static int RunningJobs(unsigned char* office) { int n = 0; for (int i = 0; i < g_np; ++i) if (g_p[i].office == office) ++n; return n; }

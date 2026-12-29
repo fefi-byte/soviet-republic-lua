@@ -65,6 +65,7 @@ A script runs once from top to bottom when a save is loaded. It creates rules an
 |---|---|
 | `on_day(fn)` | on every new game day |
 | `on_month(fn)` | on a month change (after `on_day`) |
+| `on_day_length(fn)` | `world.day_length` is known after loading, or has changed (0.14.3): how many times as long as in the original game a day of the calendar is. Read from the clock of the game, so it does not matter which plugin stretches the calendar. Known about a second after loading |
 | `on_year(fn)` | on a year change |
 | `on_load(fn)` | after a save was loaded and all scripts ran |
 | `on_research_done(fn(research))` | when a research reaches 100 % |
@@ -247,7 +248,8 @@ local b = building("Building 279")                   -- by name (first match) or
 | `b.key` | stable key (type@position), survives save/load |
 | `b.productivity` | current rate 0..1 |
 | `b.efficiency` | average of the last 10 steps (shown in the window) |
-| `b.workers`, `b.worker_limit` | workers present, slider |
+| `b.demolished` | the order to demolish it has been given (0.14.3) |
+| `b.workers`, `b.worker_limit`, `b.professional_limit` | workers present, sliders for workers and professionals (0.14.3) |
 | `b.workers_needed`, `b.professionals_needed` | values of the building type |
 | `b.education` | average education of the workers present (0..3) |
 | `b.building_wear` | building wear 0..1 |
@@ -660,10 +662,11 @@ If several scripts set the same value, the last one counts. Allowed are 0 to 20 
 
 - `research_set(name, progress)` sets the progress (1 = done).
 - `research_only("my_", "/my_lab")`: researches whose name starts with the first text are only offered in buildings of kind 27 whose type name starts with the second, and these buildings offer nothing else.
+- `research_calendar("my_")` (0.14.3): researches whose name starts like this progress by the calendar. Normally that is no difference. With a plugin that stretches the calendar (Calendar Synchronizer: days 13 times as long) research otherwise goes on at the old pace and is done after a thirteenth of the days. `world.day_length` is the factor.
 - `research_requires("my_b", { "my_a", "steel_production" })`: only offered when all of these are finished.
 - `research_material("my_a", { fabric = 37.5 })`: total material of a research, taken continuously from connected buildings first, then from the building itself. If something is missing the research stands still. `research_material_state(name)` returns the missing good or nil.
 - Lines `$WR_UNLOCK_BUILDING <end of type name>` in `research.ini`: this research also unlocks all building types whose name ends like this.
-- Buildings of kind 27 without student places (`$CITIZEN_ABLE_SERVE 0`) do research as well: `lab_research = 3` in `lua.ini` (as fast as the universities of the game, 0 = off).
+- Buildings of kind 27 without student places (`$CITIZEN_ABLE_SERVE 0`) do research as well: `lab_research = 3` in `lua.ini` (as fast as the universities of the game, 0 = off). All their professors do research (0.14.3); the game would let half of them teach.
 - `show_storage("/my_lab")` shows the storages of such buildings in their window.
 
 ### 10.5 Windows

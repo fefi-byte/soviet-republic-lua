@@ -27,7 +27,7 @@
 #include "lua/lualib.h"
 
 #define TAG "lua"
-#define VERSION "0.14.2"
+#define VERSION "0.14.3"
 
 // ---------------------------------------------------------------- addresses (1.2.0.9)
 #define RVA_WORLD      0xA1EF20u
@@ -1014,6 +1014,36 @@ static double ResMatTake(ResMat* m, unsigned char* b, double d)
     m->missing_ = missing_; m->will += d; m->gotten += d * q; return d * q;
 }
 static float g_resLast[1024]; static int g_resLastN = -1;
+// 0.14.3: how long a day of the calendar is. The game keeps no number for it. In one place (exe+0x3533E0) each step adds its game time to the clock of the
+// day at world+0x5C4, and past 60 (exe+0x952064) the next day begins. Whatever makes the days longer or shorter has to change what arrives there. So this
+// reads the clock and compares it with the game time of the same steps, asked for as the game does: C3D_TIMER::PowerTime through its import at exe+0x8B1030
+// (production, research and people run on that). 1 = as in the game, 13 = days are 13 times as long, whichever plugin does it, also when it changes while playing.
+static char g_rcal[16][48]; static int g_nRcal;
+static double g_calLast = -1, g_calSum, g_dtSum, g_dayLen = 1; static int g_dayLenNew;
+static int g_calDay, g_calN, g_dayKnown; static double g_calPrev, g_calDt;             // g_dayKnown: read at least once since this world was loaded
+static void CalendarStep(int day, double clock, double now, double limit)      // now = game time of this step. The game moves the clock after this tick:
+{                                                                              // what the clock has gained belongs to the step before
+    double d = clock - g_calLast, dt = g_calDt; int skip = g_calLast < 0 || day != g_calDay || d < 0 || d > 5 || dt <= 0 || dt > 5;
+    g_calLast = clock; g_calDay = day; g_calDt = now;
+    if (skip) { g_calSum = g_dtSum = 0; g_calN = 0; return; }                  // a new day (the rest of the old one is dropped), another save, a pause
+    g_calSum += d; g_dtSum += dt;
+    if (++g_calN < 5 || g_dtSum < 0.3) return;
+    double m = g_calSum > 1e-5 ? g_dtSum / g_calSum * limit / 60 : 0; g_calSum = g_dtSum = 0; g_calN = 0;
+    if (m > 0.01 && m < 1000 && m > g_calPrev * 0.997 && m < g_calPrev * 1.003) {                    // twice the same
+        double x = (double)(long long)(m * 100 + 0.5) / 100;                                      // the clock is a float: 12.9996 is 13
+        if (x > g_dayLen * 0.99 && x < g_dayLen * 1.01 && g_dayKnown) x = g_dayLen;
+        if (x != g_dayLen || !g_dayKnown) { g_dayLen = x; g_dayKnown = 1; g_dayLenNew = 1; }
+    }
+    g_calPrev = m;
+}
+static void CalendarTick(void)
+{
+    unsigned char* w = World(); void** slot = (void**)(g_exe + 0x8B1030); if (!rd(w + W_DAY, 16) || !rd(slot, 8) || !*slot) return;
+    float limit = *(float*)(g_exe + 0x952064); if (!(limit > 0.1f && limit < 100000)) return;
+    double dt = ((float (*)(void*, float, char, char))*slot)(g_exe + 0xA1EEF0, 0.001f, 0, 0);
+    CalendarStep(Today(), *(float*)(w + 0x5C4), dt, limit);
+}
+static int ByCalendar(const char* n) { for (int i = 0; i < g_nRcal; ++i) if (!strncmp(n, g_rcal[i], strlen(g_rcal[i]))) return 1; return 0; }
 static int g_doneQ[64]; static int g_nDone;
 static void ResearchTick(void)
 {
@@ -1021,6 +1051,11 @@ static void ResearchTick(void)
     if (g_resLastN != n) { for (int i = 0; i < n; ++i) g_resLast[i] = *(float*)(b + i * RS_STRIDE + 0x120); g_resLastN = n; return; }
     for (int i = 0; i < n; ++i) {
         unsigned char* r = b + i * RS_STRIDE; float* p = (float*)(r + 0x120); float last = g_resLast[i];
+        {   // 0.14.3: a new research gets half of the professors, the others teach (share at +0x11A8). Without student places nobody can be taught: all do research
+            unsigned char* g = *(unsigned char**)(r + 0x128);
+            if (g && *p < 1.0f && IsBuilding(g)) { unsigned char* ty = TypeOf(g); if (ty && rd(ty + 0xA24, 4) && *(int*)(ty + 0xA24) == 0 && *(int*)(ty + 0x368) == 27 && *(float*)(g + 0x11A8) != 1.0f) *(float*)(g + 0x11A8) = 1.0f; }
+        }
+        if (g_nRcal && *p > last && *p - last < 0.5f && ByCalendar((char*)r)) *p = (float)(last + (*p - last) / g_dayLen);
         if (*p > last && *p - last < 0.5f && g_hasResearchRules) {
             unsigned char* g = *(unsigned char**)(r + 0x128); unsigned char* t = IsBuilding(g) ? TypeOf(g) : 0;
             int nw = 0; float edu = t ? AvgEducation(g, &nw) : 0;

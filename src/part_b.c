@@ -129,6 +129,8 @@ static int b_index(lua_State* s)
     else if (!strcmp(k, "productivity")) lua_pushnumber(s, *(float*)(b + B_RATE));
     else if (!strcmp(k, "efficiency")) lua_pushnumber(s, *(float*)(b + B_EFFAVG));
     else if (!strcmp(k, "worker_limit")) lua_pushinteger(s, *(int*)(b + B_WLIMIT));
+    else if (!strcmp(k, "demolished")) lua_pushboolean(s, rd(b + 0xEA8, 1) && *(b + 0xEA8));        // 0.14.3: from the order on, while it still stands
+    else if (!strcmp(k, "professional_limit")) lua_pushinteger(s, *(int*)(b + B_WLIMIT + 4));       // 0.14.3
     else if (!strcmp(k, "workers_needed")) lua_pushinteger(s, rd(t + T_WORKERS, 4) ? *(int*)(t + T_WORKERS) : 0);
     else if (!strcmp(k, "professionals_needed")) lua_pushinteger(s, rd(t + T_PROFS, 4) ? *(int*)(t + T_PROFS) : 0);
     else if (!strcmp(k, "workers")) { int n; AvgEducation(b, &n); lua_pushinteger(s, n); }
@@ -448,6 +450,7 @@ static int world_index(lua_State* s)
     else if (!strcmp(k, "day")) lua_pushinteger(s, *(int*)(w + W_DAY) + 1);
     else if (!strcmp(k, "month")) lua_pushinteger(s, MonthOf(*(int*)(w + W_DAY)) + 1);
     else if (!strcmp(k, "date")) lua_pushinteger(s, Today());
+    else if (!strcmp(k, "day_length")) lua_pushnumber(s, g_dayLen);      // 0.14.3
     else if (!strcmp(k, "usd")) lua_pushnumber(s, *(double*)(w + W_USD));
     else if (!strcmp(k, "rub")) lua_pushnumber(s, *(double*)(w + W_RUB));
     else if (!strcmp(k, "building_count")) { unsigned char** b; lua_pushinteger(s, Buildings(&b)); }
@@ -1012,7 +1015,7 @@ static int l_factors(lua_State* s)   // what the rules do to this building right
 }
 
 // ---------------------------------------------------------------- Lua: events
-static const char* kEvents[] = { "day", "month", "year", "load", "research_done", "building_built", "construction_started", "building_window", "game_event", "weather" };
+static const char* kEvents[] = { "day", "month", "year", "load", "research_done", "building_built", "construction_started", "building_window", "game_event", "weather", "day_length" };
 static int AddEvent(lua_State* s, const char* name)
 {
     luaL_checktype(s, 1, LUA_TFUNCTION);
@@ -1022,6 +1025,7 @@ static int AddEvent(lua_State* s, const char* name)
 }
 static int l_on_day(lua_State* s) { return AddEvent(s, "day"); }
 static int l_on_month(lua_State* s) { return AddEvent(s, "month"); }
+static int l_on_day_length(lua_State* s) { return AddEvent(s, "day_length"); }      // 0.14.3
 static int l_on_year(lua_State* s) { return AddEvent(s, "year"); }
 static int l_on_load(lua_State* s) { return AddEvent(s, "load"); }
 static int l_on_research_done(lua_State* s) { return AddEvent(s, "research_done"); }
@@ -1626,6 +1630,15 @@ static int l_research_only(lua_State* s)
     strcpy(g_ronly[g_nRonly].pre, a); strcpy(g_ronly[g_nRonly].typeEnd, b); ++g_nRonly; lua_pushboolean(s, 1); return 1;
 }
 
+// research_calendar("wr_") - 0.14.3: researches whose name starts like this progress by the calendar, also when a plugin stretches it
+static int l_research_calendar(lua_State* s)
+{
+    const char* a = luaL_checkstring(s, 1); int ok = 1;
+    if (!a[0] || strlen(a) > 47) ok = 0;
+    else { int i = 0; while (i < g_nRcal && strcmp(g_rcal[i], a)) ++i; if (i == g_nRcal) { if (i == 16) ok = 0; else strcpy(g_rcal[g_nRcal++], a); } }
+    lua_pushboolean(s, ok); return 1;
+}
+
 // research_requires("wr_a5", { "wr_a4", "steel_production" }) - 0.5.13: selectable only when all the researches named are done
 static int l_research_requires(lua_State* s)
 {
@@ -1821,12 +1834,12 @@ static int l_game_value(lua_State* s)
 }
 static const luaL_Reg kFuncs[] = {
     {"print", l_print}, {"log", l_log},
-    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
+    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
     {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"on_game_event", l_on_game_event}, {"game_event_start", l_game_event_start}, {"game_event_stop", l_game_event_stop}, {"game_events", l_game_events}, {"weather", l_weather}, {"__weather_start", l_weather_start}, {"__weather_until", l_weather_until}, {"weather_stop", l_weather_stop}, {"road_snow", l_road_snow}, {"on_weather", l_on_weather}, {"vehicle_types", l_vehicle_types}, {"vehicle_set", l_vehicle_set}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors},
-    {"on_day", l_on_day}, {"on_month", l_on_month}, {"on_year", l_on_year}, {"on_load", l_on_load},
+    {"on_day", l_on_day}, {"on_month", l_on_month}, {"on_day_length", l_on_day_length}, {"on_year", l_on_year}, {"on_load", l_on_load},
     {"on_research_done", l_on_research_done}, {"on_building_built", l_on_building_built}, {"on_construction_started", l_on_construction_started}, {"on_building_window", l_on_building_window},
     {0, 0}
 };
@@ -1835,7 +1848,8 @@ static void NewState(void)
     if (L) lua_close(L);
     memset(g_rules, 0, sizeof g_rules); g_nextId = 1; TagsClear(); Invalidate();
     g_resLastN = -1; g_nDone = 0; g_nNew = 0; g_nwear = 0;
-    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
+    g_calLast = -1; g_calSum = g_dtSum = g_calPrev = 0; g_dayLenNew = g_dayKnown = 0;
+    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
     g_nOnly = 0; g_hpMeat = 0; g_hpTest = 0; g_hpFast = 1;
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
     WaterReset();
@@ -2056,6 +2070,7 @@ static void TickDetour(void* world)
     }
     if (L && g_nsorted > 0) {
         WearTick(); NeedTick(); WaterTick(w); WxTick(w);
+        CalendarTick(); if (g_dayLenNew) { g_dayLenNew = 0; LOG("calendar: a day is %.2f times as long as in the game", g_dayLen); Fire("day_length", 0, 0); }
         ResearchTick();
         if (g_nDone) { int nr; unsigned char* rl = ResearchList(&nr);
             for (int i = 0; i < g_nDone; ++i) if (rl && g_doneQ[i] < nr) Fire("research_done", PushResearchArg, rl + g_doneQ[i] * RS_STRIDE);

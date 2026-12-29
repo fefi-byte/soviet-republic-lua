@@ -34,7 +34,7 @@ static void WaterLists(void)                                                    
 static void WaterTick(unsigned char* w)
 {
     if (!g_nwd || !g_wOk) return;
-    double now = (*(int*)(w + W_YEAR) * 365.0 + *(int*)(w + W_DAY)) * 60.0 + *(float*)(w + 0x5C4), dt = now - g_wNow; g_wNow = now;      // 60 units per day
+    double now = (*(int*)(w + W_YEAR) * 365.0 + *(int*)(w + W_DAY)) * 60.0 + *(float*)(w + 0x5C4), dt = (now - g_wNow) * g_dayLen; g_wNow = now;      // 60 units per day, more with a longer calendar
     if (!g_wList || GetTickCount() - g_wList > 1000) { g_wList = GetTickCount() | 1; WaterLists(); }
     if (dt <= 0 || dt > 60) return;                                                   // paused, just loaded, date changed
     unsigned char* clean = *(unsigned char**)(w + W_CLEAN), *dirty = *(unsigned char**)(w + W_DIRTY); static unsigned turn; ++turn;

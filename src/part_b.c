@@ -1448,6 +1448,7 @@ static int GvJump(unsigned rva, unsigned char* st, unsigned char* c, int k, int 
 static int GvDisp(unsigned rvaDisp, float* v) { int d = (int)((unsigned char*)v - (g_exe + rvaDisp + 4)); return MedPoke(g_exe + rvaDisp, &d, 4); }
 #include "events.c"
 #include "weather.c"
+#include "calendar.c"
 // 0.13.4: a bug of the game. Technical services keep the buildings they serve in a list (+0xF90), and each of these knows its offices (+0xDA8). When such an
 // office is demolished, exe+0x181190 empties its own list with exe+0x17ACB0, but that function does not touch +0xDA8 (only 0x1948E0 does). The buildings keep a
 // pointer to memory that is free, and the next office that looks for work there reads it (exe+0x1B8320): crash some time later. The call for each
@@ -1834,7 +1835,7 @@ static int l_game_value(lua_State* s)
 }
 static const luaL_Reg kFuncs[] = {
     {"print", l_print}, {"log", l_log},
-    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
+    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"calendar_stretch", l_calendar_stretch}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
@@ -1848,7 +1849,7 @@ static void NewState(void)
     if (L) lua_close(L);
     memset(g_rules, 0, sizeof g_rules); g_nextId = 1; TagsClear(); Invalidate();
     g_resLastN = -1; g_nDone = 0; g_nNew = 0; g_nwear = 0;
-    g_calLast = -1; g_calSum = g_dtSum = g_calPrev = 0; g_dayLenNew = g_dayKnown = 0;
+    g_calLast = -1; g_calSum = g_dtSum = g_calPrev = 0; g_dayLenNew = g_dayKnown = 0; CalReset();
     g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
     g_nOnly = 0; g_hpMeat = 0; g_hpTest = 0; g_hpFast = 1;
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
@@ -2070,7 +2071,7 @@ static void TickDetour(void* world)
     }
     if (L && g_nsorted > 0) {
         WearTick(); NeedTick(); WaterTick(w); WxTick(w);
-        CalendarTick(); if (g_dayLenNew) { g_dayLenNew = 0; LOG("calendar: a day is %.2f times as long as in the game", g_dayLen); Fire("day_length", 0, 0); }
+        CalendarTick(); if (g_dayLenNew) CalDecide(); if (g_dayLenNew) { g_dayLenNew = 0; LOG("calendar: a day is %.2f times as long as in the game", g_dayLen); Fire("day_length", 0, 0); }
         ResearchTick();
         if (g_nDone) { int nr; unsigned char* rl = ResearchList(&nr);
             for (int i = 0; i < g_nDone; ++i) if (rl && g_doneQ[i] < nr) Fire("research_done", PushResearchArg, rl + g_doneQ[i] * RS_STRIDE);

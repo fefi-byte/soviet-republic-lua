@@ -55,7 +55,7 @@ static void ShortDetour(void* w, unsigned char* b, char c)
     *(float*)(b + 0x1110) = ve; *(float*)(b + 0x1108) = vd; // shown by the game (last shortage)
     unsigned char** v = *(unsigned char***)(b + B_WORKERS), **z = *(unsigned char***)(b + B_WORKERS + 8); int n = 0;
     for (; v && v < z; ++v) if (*v && (*v)[0x2C] && *(float*)(*v + 0x10) <= 0) ++n;
-    int i = HbFind(b, 1); if (i < 0) return; double el = now - g_hb[i].t; g_hb[i].t = now;
+    int i = HbFind(b, 1); if (i < 0) return; double el = (now - g_hb[i].t) * g_dayLen; g_hb[i].t = now;
     if (!n || el <= 0.01 || el > 60) return; float sp = 1 - Cl01((float)(ve / n / el));
     g_hb[i].pow = g_hb[i].pow < 0 ? sp : g_hb[i].pow + 0.02f * (sp - g_hb[i].pow);
 }

@@ -51,6 +51,7 @@ New since 0.9.1: the events of the game and the weather under your control, long
 - `hide_city_stats(type)`: a building made from a town hall without the tabs with statistics
 
 **Rules**
+- `factory_lines`, `line_shares`, `line_info`: several production lines in one factory, each with its own share of the workers
 - `factors(b).sources` and `.details`: which rule does how much to a building
 - rules by education look at the workers several times a day, not only at midnight
 

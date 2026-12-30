@@ -242,6 +242,33 @@ Without `save`, a rule is **only saved if it has a duration**. Rules a script cr
 
 After all `output`/`input` rules a factory may not put out more tonnes than it takes in. Electricity and heat do not count. Recipes that already put out more than they take in in the original game keep their original ratio – the rules just cannot push them further. If the rules would exceed the limit, the inputs are raised until it fits exactly. `mass_cap(false)` switches it off until the next script reload; `debug_counts().mass_capped` counts the capped factory steps.
 
+### Several lines in one factory (`factory_lines`, 0.18.0)
+
+For the game a factory is one recipe: if one raw material is missing, everything stops. With lines each product runs on its own, and you decide how the workers are shared out.
+
+```lua
+factory_lines{ type = "improvised_factory", lines = {                      -- tonnes per day with all workers on this line
+  food    = { output = { food = 2.0 },    input = { plants = 8.0 } },
+  fabric  = { output = { fabric = 0.8 },  input = { plants = 6.4 } },
+  clothes = { output = { clothes = 0.4 }, input = { fabric = 1.2 } },
+} }
+on_load(function()
+  for _, b in ipairs(buildings{ type = "improvised_factory" }) do line_shares(b, b.data.shares or { food = 0.6, fabric = 0.2, clothes = 0.2 }) end
+end)
+```
+
+| Function | What |
+|---|---|
+| `factory_lines{ type =, lines = }` | lines of a factory type, in every load. Calling it again changes them, for example after a research; the shares stay. At most 12 lines, 6 goods each way |
+| `line_shares(b, { food = 0.6 })` | shares of the workers. More than 1 in total is scaled down, the rest below 1 stands idle. Without shares the factory makes nothing. `line_shares(b)` returns them |
+| `line_info(b)` | per line `share`, `rate` (productivity while it works), `state` (`"runs"`, `"missing"`, `"full"`, `"idle"`, `"off"`), `good` (what is missing or full), `output` and `input` in tonnes per day |
+
+- Every good needs its line in the `building.ini` (`$PRODUCTION`, `$CONSUMPTION`) and a storage. The amounts there no longer count.
+- What one line makes and another one uses moves from the export storage to the import storage by itself.
+- The shares are not saved: keep them in `b.data`.
+- Rules (`output`, `input`, `productivity`) and the mass cap work on top.
+- Example with sliders: `examples/factory_lines.lua`.
+
 ### When do changes apply?
 At the next production step. The cache is rebuilt on every rule change, on every new game day and after 60 units of game time (so the workforce's education is updated daily, also with longer calendar days).
 
@@ -774,6 +801,7 @@ Not tested in the running game: loans with `calendar_stretch`, snow slowing down
 | File | Content |
 |---|---|
 | `tutorial/` | the scripts of [Getting started](Getting_Started.md), 01 to 08, and the mod `factory_of_the_month`: settings, texts, a rule kept in the save, a research |
+| `factory_lines.lua` | several production lines in one factory, workers shared out with sliders |
 | `ui_bonus_button.lua` | a button in the factory window with the sum of all rules, behind it the list by source |
 | `licence.lua` | 100,000 $ per month, otherwise licence factories stop, with a status text; retried daily |
 | `education.lua` | productivity x0.6 below education 1, x1.15 from 2 |

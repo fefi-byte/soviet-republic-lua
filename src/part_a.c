@@ -72,6 +72,8 @@
 #define P_EDU 0xA8
 #define ST_STRIDE 0xE0
 #define ST_CAP 0x8C
+#define ST_IMPORT 0x84
+#define ST_EXPORT 0x85
 
 static const unsigned char kTickSig[19]  = { 0x48,0x8B,0xC4,0x55,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8D,0xA8,0x78,0xFA,0xFF,0xFF };
 static const unsigned char kProdSig[14]  = { 0x48,0x8B,0xC4,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57 };
@@ -503,26 +505,30 @@ static int MassRes(unsigned char* rec)   // good with weight? (not electricity a
     const char* n = (const char*)rec;
     return strcmp(n, "eletric") && strcmp(n, "heat");
 }
+#include "lines.c"
+static LineSet* LinesOf(unsigned char* t) { for (int i = 0; t && i < g_nLnSet; ++i) if (TypeFits(TName(t), g_lnSet[i].type) || TypeIs(t, g_lnSet[i].type)) return &g_lnSet[i]; return 0; }
+static LineB* LineBOf(unsigned char* b, LineSet* m) { for (int i = 0; i < g_nLnB; ++i) if (g_lnB[i].b == b && g_lnB[i].s == m) return &g_lnB[i]; return 0; }
 // change the recipe (output vo, consumption vi per day) for this building by the rules; original values in r. The caller holds g_L.
+// x = production lines of the building (lines.c): only the line of this step, or with avg the average of all lines
 typedef struct { unsigned char** vo, **vi; float saveOut[16], saveIn[16]; int nO, nI; } Recipe;
-static void RecipeApply(Recipe* r, unsigned char* t, unsigned char** vo, unsigned char** vi, Cache* c, int countIt)
+static void RecipeApply(Recipe* r, unsigned char* t, unsigned char** vo, unsigned char** vi, Cache* c, int countIt, LineB* x, int avg)
 {
     float* saveOut = r->saveOut, *saveIn = r->saveIn; int nO = 0, nI = 0;
-    if (c && c->nOut && rd(vo, 16) && vo[0] && vo[1] - vo[0] <= 16 * 16)
+    if (c && (c->nOut || x) && rd(vo, 16) && vo[0] && vo[1] - vo[0] <= 16 * 16)
         for (unsigned char* p = vo[0]; p < vo[1]; p += 16, ++nO) {
-            float* a = (float*)(p + 8); saveOut[nO] = *a;
+            float* a = (float*)(p + 8); saveOut[nO] = *a; if (x) *a = LineAmount(x, 1, (const char*)*(unsigned char**)p, avg);
             for (int k = 0; k < c->nOut; ++k) if (c->out[k].rec == *(unsigned char**)p) *a = c->out[k].hasSet ? c->out[k].set : *a * c->out[k].mul + c->out[k].add;
             if (*a < 0) *a = 0;
         }
-    if (c && (c->nIn || (g_massCap && c->nOut)) && rd(vi, 16) && vi[0] && vi[1] - vi[0] <= 16 * 16)
+    if (c && (c->nIn || x || (g_massCap && c->nOut)) && rd(vi, 16) && vi[0] && vi[1] - vi[0] <= 16 * 16)
         for (unsigned char* p = vi[0]; p < vi[1]; p += 16, ++nI) {
-            float* a = (float*)(p + 8); saveIn[nI] = *a;
+            float* a = (float*)(p + 8); saveIn[nI] = *a; if (x) *a = LineAmount(x, 0, (const char*)*(unsigned char**)p, avg);
             for (int k = 0; k < c->nIn; ++k) if (c->in[k].rec == *(unsigned char**)p) *a = c->in[k].hasSet ? c->in[k].set : *a * c->in[k].mul + c->in[k].add;
             if (*a < 0) *a = 0;
         }
     // 0.3.8 mass cap: tonnes out <= tonnes in (electricity/heat do not count). Recipes that already put out more
     // in the original keep their original ratio. Too much -> the raw materials are raised.
-    if (g_massCap && c && (c->nOut || c->nIn) && nI > 0) {
+    if (g_massCap && c && (c->nOut || c->nIn || x) && nI > 0) {
         double oB = 0, oN = 0, iB = 0, iN = 0; int i = 0;
         if (rd(vo, 16) && vo[0] && vo[1] - vo[0] <= 16 * 16)
             for (unsigned char* p = vo[0]; p < vo[1]; p += 16, ++i) {
@@ -533,7 +539,7 @@ static void RecipeApply(Recipe* r, unsigned char* t, unsigned char** vo, unsigne
             if (!MassRes(*(unsigned char**)p)) continue;
             iN += *(float*)(p + 8); iB += saveIn[i]; }
         if (iB > 0 && iN > 0 && oN > 0) {
-            double massBound = oB / iB; if (massBound < 1) massBound = 1;
+            double massBound = oB / iB; if (massBound < 1 || x) massBound = 1;         // the recipe of the type means nothing for a line
             if (g_massLimit < 1.0) massBound = g_massLimit;      // 0.4.2: a script sets a fixed limit (e.g. 0.9)
             if (oN / iN > massBound * 1.0001) {
                 double k = oN / (massBound * iN); i = 0;
@@ -563,6 +569,18 @@ static RecipeOrig* RecipeRemember(unsigned char* t)
     if (rd(vi, 16) && vi[0] && vi[1] > vi[0] && vi[1] - vi[0] <= 16 * 16) for (unsigned char* p = vi[0]; p < vi[1]; p += 16) r->i[r->nI++] = *(float*)(p + 8);
     r->t = t; ++g_nRo; return r;
 }
+// Goods that one line makes and another one uses: from the export storage into the import storage of the same factory, about once a second.
+typedef struct { unsigned char* rec, *slot, *st; int import; } LnSlot;
+static double StorageUsed(unsigned char* st);
+static int LnSlotFn(unsigned char* p, unsigned char* st, void* u) { LnSlot* a = (LnSlot*)u; if (*(unsigned char**)p != a->rec || (st[ST_IMPORT] && !st[ST_EXPORT]) != a->import) return 0; a->slot = p; a->st = st; return 1; }
+static void LineFeed(LineB* x)
+{
+    unsigned now = GetTickCount(); if (now - x->feed < 1000) return; x->feed = now;
+    for (int i = 0; i < x->s->n; ++i) for (int k = 0; k < x->s->l[i].nO; ++k) { const char* n = x->s->l[i].o[k].res; int use = 0;
+        for (int j = 0; j < x->s->n; ++j) if (x->share[j] > 0 && LineGood(&x->s->l[j], 0, n) > 0) use = 1;
+        if (!use) continue; LnSlot a = { Resource(n), 0, 0, 0 }, c = a; c.import = 1; if (!a.rec) continue; ForSlots(x->b, LnSlotFn, &a); ForSlots(x->b, LnSlotFn, &c); if (!a.slot || !c.slot) continue;
+        double t = *(float*)(a.slot + 8), room = *(float*)(c.st + ST_CAP) - StorageUsed(c.st); if (t > room) t = room; if (t > 0) { *(float*)(a.slot + 8) -= (float)t; *(float*)(c.slot + 8) += (float)t; } }
+}
 static void ProdDetour(void* w, void* bv)
 {
     InterlockedIncrement64(&g_cnt[1]);
@@ -574,7 +592,9 @@ static void ProdDetour(void* w, void* bv)
     Cache* c = t ? GetCache(b) : 0;
     if (c && c->stop) { LeaveCriticalSection(&g_L); InterlockedDecrement(&inside); *(float*)(b + B_RATE) = 0; return; }
     if (c && t) RecipeRemember(t);
-    Recipe rz; RecipeApply(&rz, t, t ? (unsigned char**)(t + T_PROD) : 0, t ? (unsigned char**)(t + T_CONS) : 0, c, 1);
+    LineSet* ls = g_nLnSet && t ? LinesOf(t) : 0; LineB* lb = ls ? LineBOf(b, ls) : 0;           // 0.18.0: this step belongs to one line, or to nobody
+    if (ls && (!lb || LinePick(lb) < 0)) { LeaveCriticalSection(&g_L); InterlockedDecrement(&inside); if (!lb) *(float*)(b + B_RATE) = 0; return; }
+    Recipe rz; RecipeApply(&rz, t, t ? (unsigned char**)(t + T_PROD) : 0, t ? (unsigned char**)(t + T_CONS) : 0, c, 1, lb, 0);
     LeaveCriticalSection(&g_L);
     // 0.3.3: count produced tonnes = increase of the output goods in the storage during the factory step
     unsigned char* outRec[16]; double before[16]; int nRec = 0;
@@ -597,7 +617,7 @@ static void ProdDetour(void* w, void* bv)
         double d = beforeIn[i] - a.sum;
         if (d > 0 && d < 1000) ConsumedAdd(b, inRec[i], d);
     }
-    RecipeRestore(&rz); InterlockedDecrement(&inside);
+    RecipeRestore(&rz); InterlockedDecrement(&inside); if (lb) { LineRate(lb, *(float*)(b + B_RATE)); LineFeed(lb); }
     for (int i = 0; i < nRec; ++i) {
         Amt a = { outRec[i], 0, 0 }; ForSlots(b, SumFn, &a);
         double d = a.sum - before[i];
@@ -621,12 +641,13 @@ static void FactoryWinDetour(void* panel, unsigned char* wnd)
         if (TryEnterCriticalSection(&g_L)) {            // a script is running right now: keep the values of the last frame
             Cache* c = GetCache(b); RecipeOrig* o = 0; g_fw.b = b; g_fw.valid_ = 0;
             unsigned char** vo = (unsigned char**)(t + T_PROD), **vi = (unsigned char**)(t + T_CONS);
-            if (c && !c->stop && (c->nOut || c->nIn) && (o = RecipeRemember(t)) != 0 && vo[1] - vo[0] == 16 * o->nO && vi[1] - vi[0] == 16 * o->nI) {
+            LineSet* ls = g_nLnSet ? LinesOf(t) : 0; LineB* lb = ls ? LineBOf(b, ls) : 0;
+            if (c && !c->stop && (c->nOut || c->nIn || lb) && (o = RecipeRemember(t)) != 0 && vo[1] - vo[0] == 16 * o->nO && vi[1] - vi[0] == 16 * o->nI) {
                 memcpy(g_fw.out, vo[0], 16 * o->nO); memcpy(g_fw.in, vi[0], 16 * o->nI);
                 for (int k = 0; k < o->nO; ++k) *(float*)(g_fw.out + 16 * k + 8) = o->o[k];
                 for (int k = 0; k < o->nI; ++k) *(float*)(g_fw.in + 16 * k + 8) = o->i[k];
                 g_fw.vo[0] = g_fw.out; g_fw.vo[1] = g_fw.vo[2] = g_fw.out + 16 * o->nO; g_fw.vi[0] = g_fw.in; g_fw.vi[1] = g_fw.vi[2] = g_fw.in + 16 * o->nI;
-                Recipe rz; RecipeApply(&rz, t, g_fw.vo, g_fw.vi, c, 0); g_fw.valid_ = 1;
+                Recipe rz; RecipeApply(&rz, t, g_fw.vo, g_fw.vi, c, 0, lb, 1); g_fw.valid_ = 1;
             }
             LeaveCriticalSection(&g_L);
         }

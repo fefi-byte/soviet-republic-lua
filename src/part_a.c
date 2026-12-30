@@ -551,6 +551,14 @@ static void RecipeApply(Recipe* r, unsigned char* t, unsigned char** vo, unsigne
     }
     r->vo = vo; r->vi = vi; r->nO = nO; r->nI = nI;
 }
+// 0.18.0: goods with the amount 0 (another line, or a rule with set = 0) have to leave the recipe during the step: the game stops a factory when
+// a good of its recipe is not in the storage, even if none of it is needed. v = vector of the type, buf = the copy without them, keep = the real one.
+static int RecipeHide(unsigned char** v, unsigned char* buf, unsigned char** keep)
+{
+    if (!rd(v, 16) || !v[0] || v[1] <= v[0] || v[1] - v[0] > 16 * 16 || !rd(v[0], v[1] - v[0])) return 0;
+    int zero = 0; unsigned char* e = buf; for (unsigned char* p = v[0]; p < v[1]; p += 16) if (*(float*)(p + 8) > 0) { memcpy(e, p, 16); e += 16; } else zero = 1;
+    if (!zero) return 0; keep[0] = v[0]; keep[1] = v[1]; v[0] = buf; v[1] = e; return 1;
+}
 static void RecipeRestore(Recipe* r)
 {
     int i = 0; if (r->nO) for (unsigned char* p = r->vo[0]; i < r->nO; p += 16, ++i) *(float*)(p + 8) = r->saveOut[i];
@@ -571,7 +579,7 @@ static RecipeOrig* RecipeRemember(unsigned char* t)
 }
 // Goods that one line makes and another one uses: from the export storage into the import storage of the same factory, about once a second.
 typedef struct { unsigned char* rec, *slot, *st; int import; } LnSlot;
-static double StorageUsed(unsigned char* st);
+static double StorageRoom(unsigned char* st, unsigned char* rec);
 static int LnSlotFn(unsigned char* p, unsigned char* st, void* u) { LnSlot* a = (LnSlot*)u; if (*(unsigned char**)p != a->rec || (st[ST_IMPORT] && !st[ST_EXPORT]) != a->import) return 0; a->slot = p; a->st = st; return 1; }
 static void LineFeed(LineB* x)
 {
@@ -579,7 +587,7 @@ static void LineFeed(LineB* x)
     for (int i = 0; i < x->s->n; ++i) for (int k = 0; k < x->s->l[i].nO; ++k) { const char* n = x->s->l[i].o[k].res; int use = 0;
         for (int j = 0; j < x->s->n; ++j) if (x->share[j] > 0 && LineGood(&x->s->l[j], 0, n) > 0) use = 1;
         if (!use) continue; LnSlot a = { Resource(n), 0, 0, 0 }, c = a; c.import = 1; if (!a.rec) continue; ForSlots(x->b, LnSlotFn, &a); ForSlots(x->b, LnSlotFn, &c); if (!a.slot || !c.slot) continue;
-        double t = *(float*)(a.slot + 8), room = *(float*)(c.st + ST_CAP) - StorageUsed(c.st); if (t > room) t = room; if (t > 0) { *(float*)(a.slot + 8) -= (float)t; *(float*)(c.slot + 8) += (float)t; } }
+        double t = *(float*)(a.slot + 8), room = StorageRoom(c.st, c.rec); if (t > room) t = room; if (t > 0) { *(float*)(a.slot + 8) -= (float)t; *(float*)(c.slot + 8) += (float)t; } }
 }
 static void ProdDetour(void* w, void* bv)
 {
@@ -595,6 +603,8 @@ static void ProdDetour(void* w, void* bv)
     LineSet* ls = g_nLnSet && t ? LinesOf(t) : 0; LineB* lb = ls ? LineBOf(b, ls) : 0;           // 0.18.0: this step belongs to one line, or to nobody
     if (ls && (!lb || LinePick(lb) < 0)) { LeaveCriticalSection(&g_L); InterlockedDecrement(&inside); if (!lb) *(float*)(b + B_RATE) = 0; return; }
     Recipe rz; RecipeApply(&rz, t, t ? (unsigned char**)(t + T_PROD) : 0, t ? (unsigned char**)(t + T_CONS) : 0, c, 1, lb, 0);
+    static unsigned char hideO[16 * 16], hideI[16 * 16]; unsigned char *keepO[2], *keepI[2];              // static: only one factory step at a time, see above
+    int hO = c && (lb || c->nOut) && RecipeHide((unsigned char**)(t + T_PROD), hideO, keepO), hI = c && (lb || c->nIn) && RecipeHide((unsigned char**)(t + T_CONS), hideI, keepI);
     LeaveCriticalSection(&g_L);
     // 0.3.3: count produced tonnes = increase of the output goods in the storage during the factory step
     unsigned char* outRec[16]; double before[16]; int nRec = 0;
@@ -617,6 +627,8 @@ static void ProdDetour(void* w, void* bv)
         double d = beforeIn[i] - a.sum;
         if (d > 0 && d < 1000) ConsumedAdd(b, inRec[i], d);
     }
+    if (hO) { ((unsigned char**)(t + T_PROD))[0] = keepO[0]; ((unsigned char**)(t + T_PROD))[1] = keepO[1]; }
+    if (hI) { ((unsigned char**)(t + T_CONS))[0] = keepI[0]; ((unsigned char**)(t + T_CONS))[1] = keepI[1]; }
     RecipeRestore(&rz); InterlockedDecrement(&inside); if (lb) { LineRate(lb, *(float*)(b + B_RATE)); LineFeed(lb); }
     for (int i = 0; i < nRec; ++i) {
         Amt a = { outRec[i], 0, 0 }; ForSlots(b, SumFn, &a);
@@ -1142,15 +1154,17 @@ static int TakeFn(unsigned char* p, unsigned char* st, void* u)
     Amt* a = (Amt*)u; (void)st; if (*(unsigned char**)p != a->rec || a->amount <= 0) return 0;
     float* c = (float*)(p + 8); double t = a->amount < *c ? a->amount : *c; *c -= (float)t; a->amount -= t; return a->amount <= 0;
 }
-static double StorageUsed(unsigned char* st)
+// tonnes of a good that still fit, as the game counts: a tonne of each good takes its own share of the storage (factor of the good for this class, good+0xCC+class*0x20)
+static double StorageRoom(unsigned char* st, unsigned char* rec)
 {
-    unsigned char** v = (unsigned char**)st; double s = 0;
-    for (unsigned char* p = v[0]; p < v[1]; p += 16) s += *(float*)(p + 8);
-    return s;
+    unsigned char** v = (unsigned char**)st; int k = *(int*)(st + ST_CLASS) * 0x20 + 0xCC; double cap = *(float*)(st + ST_CAP), used = 0; if (cap <= 0 || k < 0xCC || k > 0x37C || !rd(rec + k, 4)) return 0;
+    if (v[0] && v[1] > v[0] && v[1] - v[0] <= 16 * 400 && rd(v[0], v[1] - v[0])) for (unsigned char* p = v[0]; p < v[1]; p += 16) { unsigned char* r = *(unsigned char**)p; float a = *(float*)(p + 8);
+        if (a > 0 && rd(r + k, 4) && *(float*)(r + k) > 0) used += a / (cap * *(float*)(r + k)); }
+    return used >= 1 ? 0 : cap * *(float*)(rec + k) * (1 - used);
 }
 static int PutFn(unsigned char* p, unsigned char* st, void* u)
 {
     Amt* a = (Amt*)u; if (*(unsigned char**)p != a->rec || a->amount <= 0) return 0;
-    double room = *(float*)(st + ST_CAP) - StorageUsed(st); if (room <= 0) return 0;
+    double room = StorageRoom(st, a->rec); if (room <= 0) return 0;
     double t = a->amount < room ? a->amount : room; *(float*)(p + 8) += (float)t; a->amount -= t; return a->amount <= 0;
 }

@@ -55,14 +55,14 @@ typedef struct { unsigned char* rec; double have, room; int import, seen; } LnSt
 static int LnStockFn(unsigned char* p, unsigned char* st, void* u)
 {
     LnStock* a = (LnStock*)u; if (*(unsigned char**)p != a->rec) return 0; int imp = st[ST_IMPORT] && !st[ST_EXPORT]; if (imp != a->import) return 0;
-    a->seen = 1; a->have += *(float*)(p + 8); a->room += *(float*)(st + ST_CAP) - StorageUsed(st); return 0;
+    a->seen = 1; a->have += *(float*)(p + 8); a->room += StorageRoom(st, a->rec); return 0;
 }
 static int l_line_info_(lua_State* s)
 {
     unsigned char* b = ToB(s, 1); LineB* x = LineNew(b); if (!x) { lua_pushnil(s); return 1; } lua_newtable(s);
     for (int i = 0; i < x->s->n; ++i) { Line* l = &x->s->l[i]; const char* st = x->share[i] <= 0 ? "off" : x->rate[i] > 0.005f ? "runs" : "idle", *good = 0;
         if (x->share[i] > 0) { for (int k = 0; k < l->nI && !good; ++k) { LnStock a = { Resource(l->i[k].res), 0, 0, 1, 0 }; ForSlots(b, LnStockFn, &a); if (a.seen && a.have < 0.0005) good = l->i[k].res, st = "missing"; }
-            for (int k = 0; k < l->nO && !good; ++k) { LnStock a = { Resource(l->o[k].res), 0, 0, 0, 0 }; ForSlots(b, LnStockFn, &a); if (a.seen && a.room < 0.0005) good = l->o[k].res, st = "full"; } }
+            for (int k = 0; k < l->nO && !good; ++k) { LnStock a = { Resource(l->o[k].res), 0, 0, 0, 0 }; ForSlots(b, LnStockFn, &a); if (a.seen && a.room < 0.01) good = l->o[k].res, st = "full"; } }
         lua_newtable(s); lua_pushnumber(s, x->share[i]); lua_setfield(s, -2, "share"); lua_pushnumber(s, x->rate[i]); lua_setfield(s, -2, "rate"); lua_pushstring(s, st); lua_setfield(s, -2, "state"); if (good) { lua_pushstring(s, good); lua_setfield(s, -2, "good"); }
         for (int o = 0; o < 2; ++o) { lua_newtable(s); const LnGood* g = o ? l->o : l->i; for (int k = 0; k < (o ? l->nO : l->nI); ++k) { lua_pushnumber(s, g[k].t * x->share[i] * x->rate[i]); lua_setfield(s, -2, g[k].res); } lua_setfield(s, -2, o ? "output" : "input"); }
         lua_setfield(s, -2, l->name); }

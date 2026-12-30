@@ -35,11 +35,13 @@ static U8* BT(const char* name, int kind, int places) { U8* t = calloc(1, 0x1200
 static U8* B(U8* t, float x, float progress) { U8* b = calloc(1, 0x1430); *(U8**)(b + B_TYPE) = t; *(float*)(b + 0x10) = x; *(float*)(b + 0x604) = progress; *(int*)(b + 0x634) = progress < 1 ? 0 : -1; Push(g_world + 0x11BB8, b); return b; }
 static U8* VT(const char* name, int cls, float speed) { U8* t = calloc(1, VT_SIZE); strcpy((char*)t, name); *(int*)(t + 0x8650) = cls; *(float*)(t + 0x8674) = speed; return t; }
 static U8* V(U8* t, U8* at) { U8* v = calloc(1, 0x1C30); *(U8**)(v + 0x1748) = t; *(U8**)(v + 0x4F0) = *(U8**)(v + 0x4F8) = at; *(int*)(v + 0x50C) = -1; Push(at + 0xC70, v); Push(g_world + 0x128C8, v); return v; }
-static float g_step; static void Work(void* w, U8* b, float t, char x) { *(float*)(b + 0x604) += g_step * g_use->site; }                // the game: work * factor
-static unsigned long long Fit(void* w, U8* v, U8* b, int p) { return *(int*)(*(U8**)(v + 0x1748) + 0x8650) == 0x14; }
-static U8* Plan(void* w, U8* p, U8* b, U8* v, char x, char y) { memset(p, 0, 64); if (Fit(w, v, b, 0)) { *(U8**)p = b; *(U8**)(p + 16) = v; *(int*)(p + 40) = 3; *(float*)(p + 44) = 0.2f; } return p; }
-static int g_went; static unsigned long long Go(void* w, U8** p, U8* o) { ++g_went; *(int*)(p[2] + 0x50C) = 8; Push(p[2] + 0x680, p[0]); *(U8**)(p[2] + 0x4F0) = 0; return 1; }
-static int Ask(void* w, U8* b, float* a, float* c, float* d, U8* t, U8* v) { return *(int*)(t + 0x8650) == 0x14; }
+static float g_step; static U8* g_home;            // g_home: old offices, the machines are home at once
+static void Work(void* w, U8* b, float t, char x, long long m1, long long m2, long long m3, long long m4)
+{ *(float*)(b + 0x604) += g_step * g_use->site; if (*(float*)(b + 0x604) >= 1 && g_home) while (Count(b + 0xC70)) { U8* v = **(U8***)(b + 0xC70); Cut(b + 0xC70, v); *(U8**)(v + 0x4F0) = g_home; } }                // the game: work * factor
+static unsigned long long Fit(void* w, U8* v, U8* b, int p, long long m1, long long m2, long long m3, long long m4) { return *(int*)(*(U8**)(v + 0x1748) + 0x8650) == 0x14; }
+static U8* Plan(void* w, U8* p, U8* b, U8* v, char x, char y, long long m1, long long m2, long long m3, long long m4) { memset(p, 0, 64); if (Fit(w, v, b, 0, 0, 0, 0, 0)) { *(U8**)p = b; *(U8**)(p + 16) = v; *(int*)(p + 40) = 3; *(float*)(p + 44) = 0.2f; } return p; }
+static int g_went; static unsigned long long Go(void* w, U8** p, U8* o, long long m1, long long m2, long long m3, long long m4) { ++g_went; *(int*)(p[2] + 0x50C) = 8; Push(p[2] + 0x680, p[0]); *(U8**)(p[2] + 0x4F0) = 0; return 1; }
+static int Ask(void* w, U8* b, float* a, float* c, float* d, U8* t, U8* v, long long m1, long long m2, long long m3, long long m4) { return *(int*)(t + 0x8650) == 0x14; }
 static void Arrive(U8* v, U8* b) { Cut(v + 0x680, b); *(U8**)(v + 0x4F0) = b; Push(b + 0xC70, v); }
 static float Value(U8* b, U8* v) { U8 p[64]; KitPlanDetour(0, p, b, v, 0, 0); return *(U8**)p == b ? *(float*)(p + 44) : 0; }
 static int Send(U8* b, U8* v, U8* o) { U8 p[64]; KitPlanDetour(0, p, b, v, 0, 0); return *(float*)(p + 44) > 0 && (int)KitGoDetour(0, (U8**)p, o); }
@@ -73,7 +75,7 @@ int main(void)
 
     U8* h = B(hall, 100, 0); Push(h + 0x880, o); g_now += 3000; KitTick(); ok(*(U8**)(k1 + 0x4F8) == o && *(U8**)(k3 + 0x4F8) == cu, "two needed, one in a storage"); Send(h, k1, o); Arrive(k1, h); KitWorkDetour(0, h, 0, 0); ok(*(float*)(h + 0x604) == 0, "one of two: no work");
     g_kit[1].fetch = 2; g_now += 3000; KitTick(); ok(*(U8**)(k3 + 0x4F8) == cu, "office full: nothing is fetched"); Cut(o + 0xC70, crane); g_now += 3000; KitTick(); ok(*(U8**)(k3 + 0x4F8) == o, "fetch = customs");
-    Send(h, k3, o); Arrive(k3, h); KitWorkDetour(0, h, 0, 0); KitWorkDetour(0, h, 0, 0); KitTick(); ok(g_gone == 3 && *(float*)(h + 0x604) == 1, "both are used up");
+    g_home = o; Send(h, k3, o); Arrive(k3, h); KitWorkDetour(0, h, 0, 0); KitWorkDetour(0, h, 0, 0); ok(!Count(h + 0xC70), "taken home"); KitTick(); ok(g_gone == 3 && *(float*)(h + 0x604) == 1, "both are used up");
     r = LUA("return construction_kit{ type = '/hut', count = 0 }"); ok(r && g_nKit == 1, "count = 0 takes the rule back");
 
     U8 *police = B(BT("police", 77, 0), 0, 1), *dead = calloc(1, 0x1430); Push(police + 0xF90, a); Push(police + 0xF90, dead); Push(police + 0xF90, h); Push(police + 0xF90, dead);

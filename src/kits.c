@@ -16,16 +16,21 @@
 // Vehicle: +0x488 vector of what it carries, +0x4A0 its carrier, +0x4F0 building it is in, +0x50C 8 = machine for a site, +0x680 vector of its route.
 #define KT_MAX 32
 #ifndef KIT_TEST
-#define KIT_PUSH(vec, p) ((void (*)(void*, void*))(g_exe + 0x54960))(vec, p)                                                          // the game's own push_back for pointers
-#define KIT_GONE(w, v) ((void (*)(void*, void*, char, char, char, char, float))(g_exe + 0x3FFA60))(w, v, 0, 0, 0, 0, 0)
+#define KIT_PUSH(vec, p) ((void (*)(void*, void*, KIT_MORE))(g_exe + 0x54960))(vec, p, KIT_0)                                                        // the game's own push_back for pointers
+#define KIT_GONE(w, v) ((void (*)(void*, void*, char, char, char, char, float, KIT_MORE))(g_exe + 0x3FFA60))(w, v, 0, 0, 0, 0, 0, KIT_0)
 #endif
 typedef struct { char type[96], veh[96]; int n, fetch; } Kit;                               // fetch: 0 no, 1 storages, 2 customs houses too
 static Kit g_kit[KT_MAX]; static int g_nKit, g_kitOk; static unsigned char* g_kitUsed[64]; static int g_nKitUsed;
-typedef void (*t_KitWork)(void*, unsigned char*, float, char); static t_KitWork g_origKitWork;
-typedef unsigned char* (*t_KitPlan)(void*, unsigned char*, unsigned char*, unsigned char*, char, char); static t_KitPlan g_origKitPlan;
-typedef unsigned long long (*t_KitGo)(void*, unsigned char**, unsigned char*); static t_KitGo g_origKitGo;
-typedef int (*t_KitAsk)(void*, unsigned char*, float*, float*, float*, unsigned char*, unsigned char*); static t_KitAsk g_origKitAsk;
-typedef unsigned long long (*t_KitFit)(void*, unsigned char*, unsigned char*, int); static t_KitFit g_origKitFit;
+// The functions of the game know each other: exe+0x1719A0 has 4 parameters, but writes to the place of a 5th on the stack of its caller (+0x240 from its rbp). The
+// game leaves room there. A detour has to do that too, otherwise its own variables are overwritten (seen: one byte of a pointer). So every call into the game
+// from here passes four more zeros.
+#define KIT_MORE long long, long long, long long, long long
+#define KIT_0 0LL, 0LL, 0LL, 0LL
+typedef void (*t_KitWork)(void*, unsigned char*, float, char, KIT_MORE); static t_KitWork g_origKitWork;
+typedef unsigned char* (*t_KitPlan)(void*, unsigned char*, unsigned char*, unsigned char*, char, char, KIT_MORE); static t_KitPlan g_origKitPlan;
+typedef unsigned long long (*t_KitGo)(void*, unsigned char**, unsigned char*, KIT_MORE); static t_KitGo g_origKitGo;
+typedef int (*t_KitAsk)(void*, unsigned char*, float*, float*, float*, unsigned char*, unsigned char*, KIT_MORE); static t_KitAsk g_origKitAsk;
+typedef unsigned long long (*t_KitFit)(void*, unsigned char*, unsigned char*, int, KIT_MORE); static t_KitFit g_origKitFit;
 #define KT_EACH(v, at) for (unsigned char** v = *(unsigned char***)(at), **v##e = *(unsigned char***)((at) + 8); v && v < v##e; ++v)
 static int KitName(const char* part, const unsigned char* name) { return part[0] == '=' ? !strcmp((const char*)name, part + 1) : strstr((const char*)name, part) != 0; }
 static Kit* KitOf(unsigned char* b)                                    // 0 = this building needs none
@@ -45,14 +50,14 @@ static int KitsComing(const Kit* k, unsigned char* b)
 { int n = 0; KT_EACH(o, b + 0x880) if (*o) KT_EACH(v, *o + 0xC70) n += *v && *(unsigned char**)(*v + 0x4F0) != b && KitIs(k, *v) && KitTo(*v, b); return n; }
 static void KitWorkDetour(void* w, unsigned char* b, float t, char x)
 {
-    Kit* k = KitSite(b); if (!k) { g_origKitWork(w, b, t, x); return; }
+    Kit* k = KitSite(b); if (!k) { g_origKitWork(w, b, t, x, KIT_0); return; }
 #ifdef KIT_LOG
     { static DWORD t0; if (GetTickCount() - t0 > 5000) { t0 = GetTickCount(); LOG("kits: work on %s, thread %d", (char*)*(unsigned char**)(b + B_TYPE), GetCurrentThreadId() == g_gameTid); } }
 #endif
-    if (KitsThere(k, b) < k->n) { float f = g_use->site; g_use->site = 0; g_origKitWork(w, b, t, x); g_use->site = f; return; }
-    g_origKitWork(w, b, t, x);
-    if (*(float*)(b + 0x604) < 1) return;
-    int n = 0; KT_EACH(v, b + 0xC70) if (n < k->n && KitIs(k, *v) && g_nKitUsed < 64) { g_kitUsed[g_nKitUsed++] = *v; ++n; }
+    if (KitsThere(k, b) < k->n) { float f = g_use->site; g_use->site = 0; g_origKitWork(w, b, t, x, KIT_0); g_use->site = f; return; }
+    unsigned char* kit[20]; int n = 0; KT_EACH(v, b + 0xC70) if (n < k->n && KitIs(k, *v)) kit[n++] = *v;                 // before: the old offices take them home in this very call
+    g_origKitWork(w, b, t, x, KIT_0); if (*(float*)(b + 0x604) < 1) return;
+    for (int i = 0; i < n && g_nKitUsed < 64; ++i) g_kitUsed[g_nKitUsed++] = kit[i];
 }
 // what an office may do with a vehicle v on the site b: 0 = nothing, 1 = as the game likes, 2 = a kit that is missing
 static int KitMay(unsigned char* v, unsigned char* b)
@@ -63,7 +68,7 @@ static int KitMay(unsigned char* v, unsigned char* b)
 }
 static unsigned long long KitFitDetour(void* w, unsigned char* v, unsigned char* b, int phase)
 {
-    int may = g_nKit && v && b ? KitMay(v, b) : 1, r = may == 1 && !(KitSite(b) && KitAny(v)) ? (int)(g_origKitFit(w, v, b, phase) & 0xFF) : may != 0;
+    int may = g_nKit && v && b ? KitMay(v, b) : 1, r = may == 1 && !(KitSite(b) && KitAny(v)) ? (int)(g_origKitFit(w, v, b, phase, KIT_0) & 0xFF) : may != 0;
 #ifdef KIT_LOG
     if (g_nKit && KitSite(b)) { static int nl; static unsigned char* lv; static int lr; if ((v != lv || r != lr) && nl++ < 300) LOG("kits: %s fits %s: %d", (char*)*(unsigned char**)(v + 0x1748), TName(TypeOf(b)), r); lv = v; lr = r; }
 #endif
@@ -71,16 +76,16 @@ static unsigned long long KitFitDetour(void* w, unsigned char* v, unsigned char*
 }
 static unsigned char* KitPlanDetour(void* w, unsigned char* p, unsigned char* b, unsigned char* v, char x, char y)
 {
-    unsigned char* r = g_origKitPlan(w, p, b, v, x, y); int may = g_nKit && b && v ? KitMay(v, b) : 1; if (may == 1) return r;
+    unsigned char* r = g_origKitPlan(w, p, b, v, x, y, KIT_0); int may = g_nKit && b && v ? KitMay(v, b) : 1; if (may == 1) return r;
     if (!may) { memset(p, 0, 48); *(float*)(p + 48) = 1; *(int*)(p + 56) = 0; p[60] = 0; return r; }                // the plan the game makes when a machine does not fit
     if (*(int*)(b + 0x634) < 0) return r;
     *(unsigned char**)p = b; *(unsigned char**)(p + 16) = v; if (!*(int*)(p + 40)) *(int*)(p + 40) = 4; if (*(float*)(p + 44) < 1) *(float*)(p + 44) = 1; return r;
 }
 static unsigned long long KitGoDetour(void* w, unsigned char** p, unsigned char* office)                                        // several plans may be made before the first one is carried out
-{ unsigned char* t = g_nKit && p && p[0] && p[2] ? *(unsigned char**)(p[2] + 0x1748) : 0; return t && *(int*)(t + 0x8650) == 0x14 && !KitMay(p[2], p[0]) ? 0 : g_origKitGo(w, p, office); }
+{ unsigned char* t = g_nKit && p && p[0] && p[2] ? *(unsigned char**)(p[2] + 0x1748) : 0; return t && *(int*)(t + 0x8650) == 0x14 && !KitMay(p[2], p[0]) ? 0 : g_origKitGo(w, p, office, KIT_0); }
 static int KitAskDetour(void* w, unsigned char* b, float* a, float* c, float* d, unsigned char* type, unsigned char* v)
 {
-    int r = g_origKitAsk(w, b, a, c, d, type, v); if (!g_nKit || !type || !b) return r;
+    int r = g_origKitAsk(w, b, a, c, d, type, v, KIT_0); if (!g_nKit || !type || !b) return r;
     Kit* k = KitSite(b); int kit = KitType(type);
 #ifdef KIT_LOG
     if (k || kit) { static int nl; if (nl++ < 400) LOG("kits: ask %s for %s: game %d, %d there, %d coming", (char*)type, TName(TypeOf(b)), r, k ? KitsThere(k, b) : -1, k ? KitsComing(k, b) : -1); }

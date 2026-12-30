@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.17.2). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.18.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 **New here?** [Getting started](Getting_Started.md) leads from the first line to a complete mod, the [Cookbook](Cookbook.md) has short scripts for "I want to ...". This page is the reference.
 
@@ -604,6 +604,71 @@ on_weather(function(e) if e.name == "snow" and e.started then ... end end)     -
 - While it snows, the roads fill up within a day. Snow on the roads slows down vehicles (according to the texts of the game), rain does not (measured). The snow on the roads stays until it is cleared or spring comes.
 - Example with buttons in the settings window, a snowstorm and a cold wave: `examples/mods/weather`.
 
+### 5.9 Construction kits (`construction_kit`, 0.18.0)
+
+Buildings that cannot be built without a kit: a crate somebody has to buy, store and drive to the site. The kit is an ordinary **vehicle** of your mod, not a good, so a save stays usable without the mod.
+
+```lua
+construction_kit{ type = "/my_hut", vehicle = "/my_kit" }                    -- one kit
+construction_kit{ type = "/my_school", vehicle = "/my_kit", count = 2 }      -- two of them
+```
+
+| Field | Meaning |
+|---|---|
+| `type` | part of the name of the building type, `"=name"` for exactly one. The first rule that fits counts |
+| `vehicle` | part of the name of the vehicle type, `"=name"` for exactly one |
+| `count` | kits per building, 1 if not given, at most 20; 0 takes the rule back |
+| `fetch` | `true` (as if not given): the offices get kits out of a storage by themselves; `"customs"`: out of a customs house too; `false`: no |
+
+It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 32 rules.
+
+**What happens**
+1. The player buys kits at a customs house (in the list of the tower cranes) and moves them with an open truck: *load vehicles* at the customs house, *unload vehicles* at a storage for vehicles or at a construction office.
+2. Somebody places the building. Workers and material come as usual, but the work does not begin before all kits are there. Nothing is used up while it waits.
+3. A construction office of this site brings a kit with one of its open trucks. If none of them has a spare one, it fetches the nearest one from a storage, straight to the site.
+4. While kits are missing, no crane and no excavator is sent there. Other sites never get a kit.
+5. The building is finished: its kits are gone.
+
+`construction_kits(b)` returns `{ need =, there =, coming =, vehicle = }` for a site that needs kits, otherwise `nil`:
+
+```lua
+on_building_window(function(b, win)
+  local k = construction_kits(b)
+  if k and k.there < k.need then win:text{ text = "Waiting for kits: " .. k.there .. " of " .. k.need .. " here, " .. k.coming .. " on the way" } end
+end)
+```
+
+**The vehicle** (`script.ini` of a workshop item of the type `WORKSHOP_ITEMTYPE_VEHICLE`):
+
+```
+$TYPE VEHICLETYPE_ROAD
+$NAME_STR "Construction kit"
+$COST_RUB 2600
+$SKILL_CONSTRUCTION_CRANE 20
+$MOVEMENT_SPEED 0
+$MOVEMENT_POWER_KW 1
+$MOVEMENT_EMPTY_WEIGHT 4.0
+$AVAILABLE 1850 3000
+```
+
+Size and weight decide how many fit on a truck. Two boxes of 4.8 m and 4 t went on a truck for 13 t.
+
+**The building** (`building.ini`): one phase that needs a crane, no groundworks, and one `$COST_WORK_VEHICLE_STATION` per kit.
+
+```
+$COST_WORK SOVIET_CONSTRUCTION_BOARDS_LAYING 1.0
+$COST_WORK_BUILDING_ALL
+$COST_WORK_VEHICLE_STATION 5.1 0 7.0 -6.3 0 7.0
+$COST_RESOURCE workers 20
+```
+
+- A storage of your own needs no code: `$TYPE_STORAGE`, `$SUBTYPE_SPACE_FOR_VEHICLES`, `$STORAGE RESOURCE_TRANSPORT_VEHICLES 60`.
+- The office needs an open truck of its own and a free parking place; a kit it owns takes one.
+- A kit replaces cranes and material, not the workers.
+- Sites paid with money wait for their kits as well, and offices do not serve such sites. Offer these buildings for construction offices only.
+- Old saves without the new logic of the construction offices: kits are not fetched from storages, bring them to the office.
+- **Without the mod** the game deletes the kits, wherever they are, says so once and goes on. **Without the plugin** the buildings need no kits, and a kit works like a tower crane.
+
 ## 6. Actions
 
 From events, callbacks and the console, also while the game is paused:
@@ -776,7 +841,10 @@ Switches in `lua.ini`, section `[lua]`; 0 leaves the game as it is.
 | `fix_car_loyalty = 1` | owners of cars were pulled towards 8 % loyalty instead of 80 % |
 | `fix_car_dealer = 1` | the last applicant got the car instead of the best one |
 
-Always on (0.13.4): demolishing technical services that still serve buildings left pointers behind; the game could crash some time later.
+Always on:
+
+- 0.13.4: demolishing technical services that still serve buildings left pointers behind; the game could crash some time later.
+- 0.18.0: a save loaded without a mod it used ("Missing workshop item(s)"). The game deletes the buildings of that mod, but the secret police kept them in the list of the buildings they watch and crashed the game a few seconds later. After loading, deleted buildings are taken out of these lists; the log says how many.
 
 ### 10.7 What has been tested
 
@@ -793,6 +861,8 @@ New in 0.9.2, measured in the running game with 14,500 citizens (factor 1 agains
 The mod Exhaust Filters works together with this plugin, also with goods of your own: see 12.1.
 
 New since 0.10, measured in the running game: mods from workshop items, service vans (6 of 6 to different targets, saving with jobs running), weather on command and its end, settings with tabs, own needs in living quality, factories above 100 %, fixed prices during a rouble crisis, demolished technical services (with and without the fix), length of a calendar day (1.00 without, 13.00 with Calendar Synchronizer), `calendar_stretch` 3.6 (notices, fields, day and night, pollution, another plugin in charge), research by the calendar.
+
+New in 0.18.0, measured in the running game: `construction_kit` with one and two kits, kits from the office and from a storage, a crane that was there before the rule, saving and loading with a kit in the storage, on the truck and on the site, an ordinary site next to it, offices with the old logic, loading without the vehicle and without the buildings of the mod. Not tested: `fetch = "customs"`, buildings that need material besides the kit, kits delivered by helicopter offices or the simple construction office, sites really paid with money (only with the flag set by hand).
 
 Not tested in the running game: loans with `calendar_stretch`, snow slowing down vehicles, a filter workshop in the first seconds after its construction. `debug_*` functions are for the author's tests and may change at any time.
 

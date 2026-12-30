@@ -1471,6 +1471,8 @@ static int GvDisp(unsigned rvaDisp, float* v) { int d = (int)((unsigned char*)v 
 #include "calendar.c"
 #include "areas.c"
 #include "lines_lua.c"
+#include "kits.c"
+#include "ghosts.c"
 // 0.13.4: a bug of the game. Technical services keep the buildings they serve in a list (+0xF90), and each of these knows its offices (+0xDA8). When such an
 // office is demolished, exe+0x181190 empties its own list with exe+0x17ACB0, but that function does not touch +0xDA8 (only 0x1948E0 does). The buildings keep a
 // pointer to memory that is free, and the next office that looks for work there reads it (exe+0x1B8320): crash some time later. The call for each
@@ -1523,7 +1525,7 @@ static void GvInstall(void)
     g_gv[GV_CRIME].ok = H->installInlineHook(g_exe + 0x870FB0, (void*)CrimeDetour, (void**)&g_origCrime, sCrime, sizeof sCrime, "lua crime roll") != 0;
     g_gv[GV_TOUR].ok = H->installInlineHook(g_exe + 0x19DDB0, (void*)TourDetour, (void**)&g_origTour, sTour, sizeof sTour, "lua tourist count") != 0;
     g_gv[GV_SPORTH].ok = g_gv[GV_SPORTP].ok = H->installInlineHook(g_exe + 0x878270, (void*)PlanDetour, (void**)&g_origPlan, sPlan, sizeof sPlan, "lua daily plan") != 0;
-    UseInstall(); char t[512] = ""; int k = 0;
+    UseInstall(); KitInstall(); char t[512] = ""; int k = 0;
     for (int i = 0; i < GV_N; ++i) if (g_gv[i].ok) ++k; else { strcat(t, " "); strcat(t, g_gv[i].name); }
     LOG("game_value: %d of %d values available%s%s", k, GV_N, t[0] ? ", missing:" : "", t);
 }
@@ -1857,7 +1859,7 @@ static int l_game_value(lua_State* s)
 }
 static const luaL_Reg kFuncs[] = {
     {"print", l_print}, {"log", l_log},
-    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"areas", l_areas}, {"hide_city_stats", l_hide_city_stats}, {"calendar_stretch", l_calendar_stretch}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
+    {"buildings", l_buildings}, {"building", l_building}, {"take", l_take}, {"research_only", l_research_only}, {"areas", l_areas}, {"hide_city_stats", l_hide_city_stats}, {"construction_kit", l_construction_kit}, {"construction_kits", l_construction_kits}, {"calendar_stretch", l_calendar_stretch}, {"research_calendar", l_research_calendar}, {"research_requires", l_research_requires}, {"research_material", l_research_material}, {"research_material_state", l_research_material_state}, {"take_connected", l_take_connected}, {"customs_only", l_customs_only}, {"service_register", l_service_register}, {"profile_start", l_profile_start}, {"profile_stop", l_profile_stop}, {"stats", l_stats}, {"timings", l_timings}, {"building_tag", l_building_tag}, {"tag_count", l_tag_count}, {"tag_prune", l_tag_prune}, {"service_job", l_service_job}, {"service_state", l_service_state}, {"service_running", l_service_running}, {"service_debug", l_service_debug}, {"customs_stats", l_customs_stats}, {"put", l_put},
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
@@ -1872,7 +1874,7 @@ static void NewState(void)
     memset(g_rules, 0, sizeof g_rules); g_nextId = 1; TagsClear(); Invalidate();
     g_resLastN = -1; g_nDone = 0; g_nNew = 0; g_nwear = 0;
     g_calLast = -1; g_calSum = g_dtSum = g_calPrev = 0; g_dayLenNew = g_dayKnown = 0; CalReset();
-    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nNoStats = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
+    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nNoStats = 0; g_nKit = g_nKitUsed = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
     LinesReset(); g_nOnly = 0; g_hpMeat = 0; g_hpTest = 0; g_hpFast = 1;
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
     WaterReset();
@@ -2064,6 +2066,7 @@ static void TickDetour(void* world)
     if (g_hpFast > 1) *(float*)(g_exe + 0xA1EEF0) /= g_hpFast;                          // tests only: bigger time steps
 
     g_gameTid = GetCurrentThreadId();
+    KitTick();
     g_origTick(world);
     svc_tick(world);
     InterlockedIncrement64(&g_cnt[0]);
@@ -2075,7 +2078,7 @@ static void TickDetour(void* world)
     int same = SameWorld();
     if (g_nsorted > 0 && (!L || !same || g_loadDir[0])) {
         ProducedReset();                    // new world: production counters start over
-        NewState();
+        NewState(); GhostLists();
         if (g_loadDir[0]) LoadFrom(g_loadDir);
         RunScripts();
         g_lastDay = *(int*)(w + W_DAY); g_lastYear = *(int*)(w + W_YEAR); g_lastMonth = MonthOf(g_lastDay);

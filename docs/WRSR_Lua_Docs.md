@@ -2,6 +2,8 @@
 
 Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.17.2). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
+**New here?** [Getting started](Getting_Started.md) leads from the first line to a complete mod, the [Cookbook](Cookbook.md) has short scripts for "I want to ...". This page is the reference.
+
 ## Contents
 1. Setup
 2. How it works
@@ -149,7 +151,11 @@ if S.events then ... end          -- S.<id> is always the current value
 - **Several folders, one tab** (0.13.0): `settings{ tab = "my_main_mod", title = "Part two", ... }` puts the entries below those of the mod `my_main_mod`. Without that mod they get a tab of their own.
 - `ui.open_settings()` opens and closes the window, `ui.open_settings("my_mod")` opens the tab of this mod.
 
-**Keys:** `on_key("F7", function() ... end)` - F1-F12, A-Z, 0-9, SPACE, TAB, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN, only while the game is in front. The game uses F1-F4 and F11; letters also react while the player types a name.
+![Settings window with one tab per mod](images/settings.png)
+
+This tab is from `examples/tutorial/factory_of_the_month`.
+
+**Keys:** `on_key("F6", function() ... end)` - F1-F12, A-Z, 0-9, SPACE, TAB, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN, only while the game is in front. The game uses F1-F4, F7 (frames per second) and F11, F8 opens the settings; free are F5, F6, F9, F10 and F12; letters also react while the player types a name.
 
 Complete example: `examples/mods/example_mod`.
 
@@ -163,6 +169,16 @@ factors(b)        -- what the rules currently do to building b
 ```
 
 `factors(b).sources` (0.15.1) lists the factor on productivity by `source` of the rules, `factors(b).education` the average education they were chosen by (it is looked at once per 60 units of game time; `b.education` is the value of this moment). `factors(b).details` (0.17.0) is the list of every single factor: `{ target, source, mul, resource }`.
+
+**Examples:**
+
+```lua
+rule{ target = "productivity", type = "fabric_factory", mul = 1.25, source = "New looms" }                    -- one type of factory
+rule{ target = "input", resource = "eletric", kind = 6, mul = 0.8, source = "Saving power" }                  -- all factories: less electricity
+rule{ target = "price", resource = "steel", currency = "rub", set = 900, source = "State contract" }          -- a fixed price
+rule{ target = "living_quality", kind = 2, area = "St.Anton", add = 0.05, source = "Green city" }             -- the flats of one city
+rule{ target = "production", kind = 6, resource = "alcohol", set = 0, days = 30, source = "Dry month" }       -- stop, for 30 days
+```
 
 ### Targets
 
@@ -270,6 +286,13 @@ local b = building("Building 279")                   -- by name (first match) or
 | `b.data` | own table for this building, saved with the game |
 
 **Names are not unique:** several buildings can be called “Building 279”, and the game renumbers them on load. Use `b.key` for anything that must stick to one building.
+
+```lua
+for _, b in ipairs(buildings{ kind = 6 }) do                                   -- all factories
+  if b.workers == 0 and not b.under_construction then log(b.display .. " in " .. b.area .. " is empty") end
+  if (b.storage.steel or 0) > 10 then log(b.display .. " has more than 10 t of steel") end
+end
+```
 
 A building object checks on every access that the building still exists (error “building no longer exists”).
 
@@ -575,6 +598,18 @@ From events, callbacks and the console, also while the game is paused:
 | `debug_people(b [, scan])` | tests only: persons in the building’s list `{ edu, age, job, hasjob, … }` |
 | `debug_set_day(day)` | tests only: sets the day of the year (1–365); `debug_set_day(365)` → year change on the next day |
 
+```lua
+on_building_window(function(b, win)                          -- a button that sells 1 t of steel from this building
+  if (b.storage.steel or 0) < 1 then return end
+  win:button{ text = "Sell 1 t of steel", w = 200, on_click = function()
+    if take(b, { steel = 1 }) then
+      book{ rub = resource("steel").price_rub }
+      notify("Sold", "1 t of steel for " .. math.floor(resource("steel").price_rub) .. " roubles.")
+    end
+  end }
+end)
+```
+
 Tests only (0.5.2): `profile_start([ms])` samples the game thread every ms (RIP + day), `profile_stop(file)` writes the samples to plugins\lua\console\file; evaluate with atlas/skripte/profil.py. `timings()` lists the slowest Lua events.
 
 Known finance categories (confirmed): `vehicle_import`, `vehicle_export`. More follow when their slots are identified (planned: licence fee under “import of resources, western countries”).
@@ -634,6 +669,13 @@ A command starting with `=` returns the expression: `= world.year`.
 - A rule with `tag = "name"` acts on every tagged building: one rule per effect instead of one rule per building.
 - Tags are not saved and are cleared when scripts reload. Set them again in `on_load`.
 
+```lua
+rule{ target = "productivity", tag = "full_shift", mul = 1.1, source = "Full shift" }
+on_day(function()
+  for _, b in ipairs(buildings{ kind = 6 }) do building_tag(b, "full_shift", b.workers >= b.workers_needed) end
+end)
+```
+
 ### 10.3 Single numbers of the game (`game_value`)
 
 `game_value(name [, value])` changes a number in a formula the game calculates itself. No value of a citizen is written. Without a value it returns the current one, `nil` if the place in the exe was not found; `game_value()` returns all. Everything is reset when the scripts reload, so set it in `on_load`.
@@ -665,6 +707,11 @@ A command starting with `=` returns the expression: `= world.year`.
 | `rain`, `snow` | 1 | how often it rains or snows, 0 = never (section 5.8) |
 | `temperature` | 0 | degrees added to the outdoor temperature, -60 to 60 (only with seasons) |
 
+```lua
+game_value("fuel_use", 1.3)                                                    -- directly in the script or in on_load
+on_month(function() game_value("birth_rate", world.citizens < 5000 and 1.5 or 1) end)      -- or by the situation
+```
+
 If several scripts set the same value, the last one counts. Allowed are 0 to 20 for frequencies, wear, `fuel_use`, `aging`, `birth_rate` and `escape`, 0.01 to 20 for amounts (`heating` and `construction_speed` from 0.05). Lifetime of buildings and machines: rules `building_wear` and `machine_wear` (section 4).
 
 ### 10.4 Research and labs
@@ -678,6 +725,12 @@ If several scripts set the same value, the last one counts. Allowed are 0 to 20 
 - Lines `$WR_UNLOCK_BUILDING <end of type name>` in `research.ini`: this research also unlocks all building types whose name ends like this.
 - Buildings of kind 27 without student places (`$CITIZEN_ABLE_SERVE 0`) do research as well: `lab_research = 3` in `lua.ini` (as fast as the universities of the game, 0 = off). All their professors do research (0.14.3); the game would let half of them teach.
 - `show_storage("/my_lab")` shows the storages of such buildings in their window.
+
+```lua
+research_set("chemistry_init", 1)                                              -- finished at once
+rule{ target = "research", category = 1, mul = 1.5, source = "Health campaign" }           -- medical research 50 % faster
+on_load(function() research_requires("my_rolling_mill", { "steel_production", "engineering_1" }) end)
+```
 
 ### 10.5 Windows
 
@@ -720,6 +773,8 @@ Not tested in the running game: loans with `calendar_stretch`, snow slowing down
 
 | File | Content |
 |---|---|
+| `tutorial/` | the scripts of [Getting started](Getting_Started.md), 01 to 08, and the mod `factory_of_the_month`: settings, texts, a rule kept in the save, a research |
+| `ui_bonus_button.lua` | a button in the factory window with the sum of all rules, behind it the list by source |
 | `licence.lua` | 100,000 $ per month, otherwise licence factories stop, with a status text; retried daily |
 | `education.lua` | productivity x0.6 below education 1, x1.15 from 2 |
 | `education_bonus.lua` | up to +25 % output and -25 % raw materials by the share of workers with a degree; lines in the factory window |
@@ -860,6 +915,10 @@ If an anchor fits several rows, the first one is used; `nth = 2` takes the secon
 | `win:bar{ icon=, title=, value= }` | own bar; put it into a list of rows and `place` it (only `on_window`) |
 
 `text` and `value` may be functions, they are asked once per second. Units are those of the game window (screen pixels divided by the interface scale). At most 64 changes per window.
+
+A button in the middle of the factory window, and a window that lists every rule acting on the building (`examples/ui_bonus_button.lua`):
+
+![Button with the sum of all bonuses, and the list behind it](images/bonus_button.png)
 
 Two columns out of nine bars plus one of your own - this is how the population statistics show `need_add` needs:
 

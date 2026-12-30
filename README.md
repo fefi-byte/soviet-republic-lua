@@ -12,7 +12,16 @@ on_month(function()
 end)
 ```
 
-Save the file, load your republic, done. Everything in detail: [`docs/WRSR_Lua_Docs.md`](docs/WRSR_Lua_Docs.md).
+Save the file, load your republic, done.
+
+| Start here | |
+|---|---|
+| [Getting started](docs/Getting_Started.md) | from the first line to a complete mod, with pictures. No Lua needed beforehand |
+| [Cookbook](docs/Cookbook.md) | short scripts to copy for "I want to ..." |
+| [Reference](docs/WRSR_Lua_Docs.md) | every function and field |
+| [Examples](examples) | longer scripts and small mods |
+
+![Settings window with one tab per mod](docs/images/settings.png)
 
 ## What it can do
 
@@ -89,9 +98,9 @@ tests/run.sh        # checks that work without the game (Linux)
 |---|---|
 | `src/` | the plugin: core `part_a.c`, Lua functions `part_b.c`, one file per area, Lua 5.4.7 unchanged in `src/lua` |
 | `window/` | `window.dll`, draws the windows. Other plugins can use it without Lua |
-| `examples/` | scripts and small mods to copy, text only, list in section 11 of the docs |
+| `examples/` | scripts and small mods to copy, list in section 11 of the docs |
 | `tools/` | `package.py` packs the release |
-| `docs/` | reference |
+| `docs/` | getting started, cookbook, reference |
 
 ## Licence
 

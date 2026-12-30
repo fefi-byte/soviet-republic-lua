@@ -231,6 +231,15 @@ on_load(trains)
 on_research_done(trains)
 ```
 
+**A hut that needs a kit from the customs house**
+
+```lua
+construction_kit{ type = "/my_hut", vehicle = "/my_kit" }          -- the kit is a vehicle of the mod, see section 5.9 of the reference
+on_building_built(function(b)
+  if b.type:find("/my_hut", 1, true) then notify("New land", "The kit is used up, the hut is ready.") end
+end)
+```
+
 ## Weather, events, calendar
 
 **A really hard winter every five years**

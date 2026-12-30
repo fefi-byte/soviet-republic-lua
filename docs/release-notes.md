@@ -24,6 +24,10 @@ New since 0.9.1: the events of the game and the weather under your control, long
 **Construction** (`game_value`)
 - `construction_speed`: work done on building sites, roads and tracks
 
+**Construction kits**
+- `construction_kit{ type, vehicle, count }`: buildings that need a kit on their site. The kit is a vehicle of the mod: buy it at the customs house, store it, the construction offices bring it by themselves, it is used up when the building is finished
+- `construction_kits(b)`: how many are needed, there and on the way
+
 **Citizens** (`game_value`)
 - `world.citizens`: number of inhabitants
 - `aging`, `birth_rate`, `life_expectancy`, `escape`
@@ -81,6 +85,7 @@ New since 0.9.1: the events of the game and the weather under your control, long
 - in labs without student places all professors do research
 
 **Fixed**
+- crash of the game a few seconds after loading a save without a mod whose residential buildings the secret police watched; this is a bug of the game and affects every such mod
 - crash of the game some time after demolishing technical services that still served buildings
 - a filter workshop or service building took vehicles in for repair until a few seconds after its construction
 - `on_building_built` came at once for a building placed while the game was paused, and never for construction sites that were already in the save

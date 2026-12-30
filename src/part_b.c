@@ -1471,6 +1471,7 @@ static int GvDisp(unsigned rvaDisp, float* v) { int d = (int)((unsigned char*)v 
 #include "calendar.c"
 #include "areas.c"
 #include "kits.c"
+#include "ghosts.c"
 // 0.13.4: a bug of the game. Technical services keep the buildings they serve in a list (+0xF90), and each of these knows its offices (+0xDA8). When such an
 // office is demolished, exe+0x181190 empties its own list with exe+0x17ACB0, but that function does not touch +0xDA8 (only 0x1948E0 does). The buildings keep a
 // pointer to memory that is free, and the next office that looks for work there reads it (exe+0x1B8320): crash some time later. The call for each
@@ -1487,20 +1488,6 @@ static void OfficeInstall(void)
     memcpy(&d, g_exe + 0x181442, 4); if (!st || 0x181446 + d != 0x17ACB0 || !VirtualProtect(st, 32, PAGE_EXECUTE_READWRITE, &old)) { LOG("demolished technical services: not fixed"); return; }
     memcpy(c + 2, &fn, 8); c[10] = 0xFF; c[11] = 0xE0; memcpy(st, c, 12); FlushInstructionCache(GetCurrentProcess(), st, 12);      // mov rax, OfficeGone; jmp rax
     d = (int)(st - (g_exe + 0x181446)); LOG("demolished technical services: %s", MedPoke(g_exe + 0x181442, &d, 4) ? "fixed" : "not fixed");
-}
-// 0.18.0: a bug of the game. When a save is loaded without a mod it used, its buildings are deleted ("Missing workshop item(s)"), but the offices of the secret
-// police keep them in the list of the buildings they watch (+0xF90). A few seconds later one of them looks for work there (exe+0x194540): crash. After loading,
-// everything that is not a building any more is taken out of these lists; in a sound game there is nothing to find.
-static int GhostCmp(const void* a, const void* b) { unsigned char *x = *(unsigned char**)a, *y = *(unsigned char**)b; return x < y ? -1 : x > y; }
-static void GhostLists(void)
-{
-    unsigned char **b, **t; int n = Buildings(&b), gone = 0; if (n < 1 || !(t = malloc(n * sizeof *t))) return;
-    memcpy(t, b, n * sizeof *t); qsort(t, n, sizeof *t, GhostCmp);
-    for (int i = 0; i < n; ++i) {
-        unsigned char** l = (unsigned char**)(t[i] + 0xF90); if (!rd(l, 16) || !l[0] || l[1] <= l[0] || (l[1] - l[0]) % 8 || !rd(l[0], l[1] - l[0])) continue;
-        unsigned char **p = (unsigned char**)l[0], **e = (unsigned char**)l[1], **x = p; for (; p < e; ++p) if (bsearch(p, t, n, sizeof *t, GhostCmp)) *x++ = *p; else ++gone;
-        l[1] = (unsigned char*)x; }
-    free(t); if (gone) LOG("lists of the police: %d deleted buildings taken out", gone);
 }
 static void GvInstall(void)
 {

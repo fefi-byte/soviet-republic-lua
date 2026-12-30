@@ -33,6 +33,7 @@ Save the file, load your republic, done.
 | **Citizens** | your own needs with shops, happiness by supply, births, aging, life expectancy, escapes, crime, sickness | 5.2, 5.4, 10.3 |
 | **Research** | your own research in the tree, tied to a building, paid in material | 5.1, 10.4 |
 | **Vehicles** | speed, capacity, power, fuel, wear, cost, years per type or kind | 5.7 |
+| **Construction kits** | buildings that need a kit from the customs house on their site; the construction offices bring it | 5.9 |
 | **Service vans** | your own service offices that send vans to other buildings | 12.1 |
 | **Water** | a treatment plant that supplies everything around it, no pipes | 5.5 |
 | **Events** | epidemics, price jumps, earthquakes: how often, refuse them, start your own | 5.6 |
@@ -42,7 +43,7 @@ Save the file, load your republic, done.
 | **Windows** | your own windows, rows in building windows, rearranging the game's windows | 13 |
 | **For modders** | settings (F8) with a tab per mod, data saved with the game, live console, reload when a script changes, mods straight from workshop items | 3.1, 7, 8 |
 
-It also fixes some vanilla bugs: a crash some time after bulldozing technical services, health research without effect, car owners losing loyalty, the car dealer picking the wrong applicant, free buildings without power and heat until you reload.
+It also fixes some vanilla bugs: a crash some time after bulldozing technical services, a crash after loading a save without a mod whose buildings the secret police watched, health research without effect, car owners losing loyalty, the car dealer picking the wrong applicant, free buildings without power and heat until you reload.
 
 ## Known trouble
 

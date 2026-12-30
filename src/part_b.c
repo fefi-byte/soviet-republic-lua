@@ -859,7 +859,7 @@ static int l_game_text(lua_State* s)
 {
     int id = (int)luaL_checkinteger(s, 1);
     if (!g_lang || !g_origGS) { lua_pushnil(s); return 1; }
-    wchar_t* w = g_origGS(g_lang, id);
+    wchar_t* w = TitleOf(id); if (!w) w = g_origGS(g_lang, id);
     if (!w) { lua_pushnil(s); return 1; }
     char u[1024]; u[0] = 0; WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof u, 0, 0); u[sizeof u - 1] = 0;
     lua_pushstring(s, u); return 1;
@@ -1427,6 +1427,7 @@ static int TourDetour(void* w, unsigned char* b, float* a, float* c)
 #include "water.c"
 static int GvSig(unsigned rva, const void* s, int n); static int GvJump(unsigned rva, unsigned char* st, unsigned char* c, int k, int len); static int GvDisp(unsigned rvaDisp, float* v);
 #include "values.c"
+#include "titles.c"
 static void PlanDetour(void* w, unsigned char* p)
 {
     int hf = HappyFor(p); HSave hs; if (hf) HappyKeep(&hs, p);           // 0.9.0
@@ -1839,6 +1840,8 @@ static void FactoryWinInstall(void)
     if (!H->installInlineHook(g_exe + RVA_ITEMLIST, st, (void**)&g_origItemList, si, sizeof si, "lua item list")) { LOG("factory window: item list not hooked - original amounts shown"); return; }
     *(void**)(m + 32) = g_origItemList;
     if (!H->installInlineHook(g_exe + RVA_FACTORYWIN, (void*)FactoryWinDetour, (void**)&g_origFactoryWin, kProdSig, sizeof kProdSig, "lua factory window")) { LOG("factory window not hooked - original amounts shown"); return; }
+    static const unsigned char sw[21] = { 0x40,0x56, 0x41,0x55, 0x41,0x56, 0x41,0x57, 0x48,0x83,0xEC,0x58, 0x4D,0x8B,0xF1, 0x4D,0x8B,0xF8, 0x4C,0x8B,0xEA };
+    if (!H->installInlineHook(g_exe + 0x193D10, (void*)PlanWarnDetour, (void**)&g_origPlanWarn, sw, sizeof sw, "lua factory warnings")) LOG("factory window: warnings not hooked");
     ((unsigned long long*)m)[0] = ((unsigned long long*)m)[2] = 1;   // off: not a valid pointer (0 would occur as a parameter)
     g_listSwap = (unsigned char**)m;
 }
@@ -1863,7 +1866,7 @@ static const luaL_Reg kFuncs[] = {
     {"resource", l_resource}, {"resources", l_resources}, {"produced", l_produced}, {"change_base_price", l_change_base_price},
     {"research", l_research}, {"research_list", l_research_list}, {"research_set", l_research_set}, {"loans", l_loans},
     {"notify", l_notify}, {"book", l_book}, {"debug_counts", l_debug_counts}, {"debug_research_raw", l_debug_research_raw}, {"citizens_status_add", l_citizens_status_add}, {"debug_person_floats", l_debug_person_floats}, {"consumed", l_consumed}, {"mass_cap", l_mass_cap}, {"uneducated_work", l_uneducated_work}, {"debug_set_education", l_debug_set_education}, {"debug_people", l_debug_people}, {"debug_set_day", l_debug_set_day}, {"debug_mem", l_debug_mem}, {"debug_dump_vtype", l_debug_dump_vtype}, {"debug_type_mem", l_debug_type_mem}, {"debug_type_f", l_debug_type_f}, {"debug_type_i", l_debug_type_i}, {"debug_type_b", l_debug_type_b}, {"debug_price_pass", l_debug_price_pass},
-    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"on_game_event", l_on_game_event}, {"game_event_start", l_game_event_start}, {"game_event_stop", l_game_event_stop}, {"game_events", l_game_events}, {"weather", l_weather}, {"__weather_start", l_weather_start}, {"__weather_until", l_weather_until}, {"weather_stop", l_weather_stop}, {"road_snow", l_road_snow}, {"on_weather", l_on_weather}, {"vehicle_types", l_vehicle_types}, {"vehicle_set", l_vehicle_set}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors}, {"factory_lines", l_factory_lines}, {"line_shares", l_line_shares}, {"line_info", l_line_info},
+    {"building_types", l_building_types}, {"water_supply", l_water_supply}, {"water_supply_info", l_water_supply_info}, {"cesspit", l_cesspit}, {"citizens_status_avg", l_citizens_status_avg}, {"game_text", l_game_text}, {"building_title", l_building_title}, {"vehicle_title", l_vehicle_title}, {"debug_menu", l_debug_menu}, {"debug_stats", l_debug_stats}, {"game_value", l_game_value}, {"on_game_event", l_on_game_event}, {"game_event_start", l_game_event_start}, {"game_event_stop", l_game_event_stop}, {"game_events", l_game_events}, {"weather", l_weather}, {"__weather_start", l_weather_start}, {"__weather_until", l_weather_until}, {"weather_stop", l_weather_stop}, {"road_snow", l_road_snow}, {"on_weather", l_on_weather}, {"vehicle_types", l_vehicle_types}, {"vehicle_set", l_vehicle_set}, {"need_add", l_need_add}, {"need_set", l_need_set}, {"need_info", l_need_info}, {"need_list", l_need_list}, {"happiness_model", l_happiness_model}, {"happiness_info", l_happiness_info}, {"debug_supply", l_debug_supply}, {"__layout_dirty", l_layout_dirty}, {"__window_names", l_window_names}, {"debug_need_shop", l_debug_need_shop}, {"debug_need_people", l_debug_need_people}, {"show_storage", l_show_storage}, {"window_status", l_window_status}, {"rule", l_rule}, {"remove", l_remove}, {"rules", l_rules}, {"factors", l_factors}, {"factory_lines", l_factory_lines}, {"line_shares", l_line_shares}, {"line_info", l_line_info},
     {"on_day", l_on_day}, {"on_month", l_on_month}, {"on_day_length", l_on_day_length}, {"on_year", l_on_year}, {"on_load", l_on_load},
     {"on_research_done", l_on_research_done}, {"on_building_built", l_on_building_built}, {"on_construction_started", l_on_construction_started}, {"on_building_window", l_on_building_window},
     {0, 0}
@@ -1874,7 +1877,7 @@ static void NewState(void)
     memset(g_rules, 0, sizeof g_rules); g_nextId = 1; TagsClear(); Invalidate();
     g_resLastN = -1; g_nDone = 0; g_nNew = 0; g_nwear = 0;
     g_calLast = -1; g_calSum = g_dtSum = g_calPrev = 0; g_dayLenNew = g_dayKnown = 0; CalReset();
-    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nNoStats = 0; g_nKit = g_nKitUsed = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
+    g_nTop = 0; g_nShowStor = 0; g_nRonly = 0; g_nRcal = 0; g_nNoStats = 0; g_nKit = g_nKitUsed = 0; g_nTitle = 0; g_nrmat = 0; g_nRreq = 0;                // 0.5.8: scripts register again on loading
     LinesReset(); g_nOnly = 0; g_hpMeat = 0; g_hpTest = 0; g_hpFast = 1;
     g_hp.on = 0; g_hp.speed = 0; free(g_hpFile.d); g_hpFile.d = 0; g_hpFile.n = 0;   // 0.9.0
     WaterReset();

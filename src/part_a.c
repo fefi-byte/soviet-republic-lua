@@ -180,6 +180,7 @@ static const char* TName(unsigned char* t) { return rd(t, 64) ? (const char*)t :
 // "lizenzfertigung" also matches workshop types like "9100000610/lizenzfertigung"
 static int TypeIs(unsigned char* t, const char* want)
 {
+    if (want[0] == '/') ++want;                              // "/my_hut" as in construction_kit and water_supply
     const char* n = TName(t); size_t ln = strlen(n), lw = strlen(want);
     if (!_stricmp(n, want)) return 1;
     return ln > lw && n[ln - lw - 1] == '/' && !_stricmp(n + ln - lw, want);
@@ -629,7 +630,8 @@ static void ProdDetour(void* w, void* bv)
     }
     if (hO) { ((unsigned char**)(t + T_PROD))[0] = keepO[0]; ((unsigned char**)(t + T_PROD))[1] = keepO[1]; }
     if (hI) { ((unsigned char**)(t + T_CONS))[0] = keepI[0]; ((unsigned char**)(t + T_CONS))[1] = keepI[1]; }
-    RecipeRestore(&rz); InterlockedDecrement(&inside); if (lb) { LineRate(lb, *(float*)(b + B_RATE)); LineFeed(lb); }
+    RecipeRestore(&rz); InterlockedDecrement(&inside); if (lb) { float clk = *(float*)((unsigned char*)w + 0x5C4);
+        if (clk != lb->clock) LineRate(lb, *(float*)(b + B_RATE)); lb->clock = clk; LineFeed(lb); }                          // while the game is paused the steps go on with the rate 0
     for (int i = 0; i < nRec; ++i) {
         Amt a = { outRec[i], 0, 0 }; ForSlots(b, SumFn, &a);
         double d = a.sum - before[i];
@@ -646,9 +648,21 @@ typedef void (*t_FactoryWin)(void* panel, unsigned char* wnd);
 static t_FactoryWin g_origFactoryWin; static void* g_origItemList;
 static unsigned char** g_listSwap;      // near memory: 0 old output, 1 new, 2 old consumption, 3 new
 static struct { unsigned char* b; int valid_; unsigned char out[16 * 16], in[16 * 16]; unsigned char* vo[3], *vi[3]; } g_fw;
+// The window also says which goods are missing or cannot be stored (exe+0x193D10, plan = list of { amount, good, .., storage }). With lines it must
+// not ask for goods no line works with at the moment: their amount is set to 0 in the plan, which was made for this call.
+typedef void (*t_PlanWarn)(void* w, unsigned char* plan, void* missing, void* full);
+static t_PlanWarn g_origPlanWarn; static LineB* g_fwLine; static DWORD g_fwThread;
+static void PlanWarnDetour(void* w, unsigned char* plan, void* missing, void* full)
+{
+    LineB* x = g_fwLine; if (x && GetCurrentThreadId() == g_fwThread && rd(plan + 8, 16)) { unsigned char* a = *(unsigned char**)(plan + 8), *e = *(unsigned char**)(plan + 16);
+        if (a && e > a && (e - a) % 0x28 == 0 && e - a <= 64 * 0x28 && rd(a, e - a)) for (; a < e; a += 0x28) { float* f = (float*)a; unsigned char* rec = *(unsigned char**)(a + 8); if (rec && *f != 0 && LineAmount(x, *f > 0, (const char*)rec, 1) <= 0) *f = 0; } }
+    g_origPlanWarn(w, plan, missing, full);
+}
+static unsigned char* NoZeros(unsigned char* a, unsigned char* e) { unsigned char* z = a; for (unsigned char* p = a; p < e; p += 16) if (*(float*)(p + 8) > 0) { if (z != p) memcpy(z, p, 16); z += 16; } return z; }
 static void FactoryWinDetour(void* panel, unsigned char* wnd)
 {
     unsigned char* b = wnd && g_listSwap ? *(unsigned char**)(wnd + 0x240) : 0, *t = b ? TypeOf(b) : 0;
+    LineB* warn = 0;
     if (t && Kind(t) == 6) {
         if (TryEnterCriticalSection(&g_L)) {            // a script is running right now: keep the values of the last frame
             Cache* c = GetCache(b); RecipeOrig* o = 0; g_fw.b = b; g_fw.valid_ = 0;
@@ -660,12 +674,13 @@ static void FactoryWinDetour(void* panel, unsigned char* wnd)
                 for (int k = 0; k < o->nI; ++k) *(float*)(g_fw.in + 16 * k + 8) = o->i[k];
                 g_fw.vo[0] = g_fw.out; g_fw.vo[1] = g_fw.vo[2] = g_fw.out + 16 * o->nO; g_fw.vi[0] = g_fw.in; g_fw.vi[1] = g_fw.vi[2] = g_fw.in + 16 * o->nI;
                 Recipe rz; RecipeApply(&rz, t, g_fw.vo, g_fw.vi, c, 0, lb, 1); g_fw.valid_ = 1;
+                if (lb) { g_fw.vo[1] = NoZeros(g_fw.vo[0], g_fw.vo[1]); g_fw.vi[1] = NoZeros(g_fw.vi[0], g_fw.vi[1]); }        // only the goods of the lines in use
             }
-            LeaveCriticalSection(&g_L);
-        }
+            warn = lb; LeaveCriticalSection(&g_L);
+        } else warn = g_fw.b == b ? g_fwLine : 0;
         if (g_fw.b == b && g_fw.valid_) { g_listSwap[1] = (unsigned char*)g_fw.vo; g_listSwap[3] = (unsigned char*)g_fw.vi; g_listSwap[0] = t + T_PROD; g_listSwap[2] = t + T_CONS; }
     }
-    g_origFactoryWin(panel, wnd);
+    g_fwLine = warn; g_fwThread = GetCurrentThreadId(); g_origFactoryWin(panel, wnd); g_fwThread = 0;
     if (g_listSwap) g_listSwap[0] = g_listSwap[2] = (unsigned char*)1;
 }
 // ---------------------------------------------------------------- 0.4.5: a good only at one border
@@ -962,6 +977,7 @@ wchar_t* LuaGsDetour(void* lang, int id);
 extern unsigned long long scr_callerR13;   // filter_workshop.c: building of the window in r13
 __attribute__((naked)) static void LuaGsStub(void) { __asm__ volatile("movq %r13, scr_callerR13(%rip)\n" "movq %r14, g_luaR14(%rip)\n" "movq %rdi, g_luaRdi(%rip)\n"
     "movq %rbx, g_luaRbx(%rip)\n" "movq %rsi, g_luaRsi(%rip)\n" "movq %r15, g_luaR15(%rip)\n" "jmp LuaGsDetour\n"); }
+wchar_t* TitleOf(int id);                        // titles.c
 static wchar_t* ReplLookup(int id, wchar_t* r);   // ui.c: text replacements from Lua
 static wchar_t g_statusBuf[8][160]; static int g_statusSlot;
 static void* volatile g_lang;                 // 0.5.3: the game's language object (for game_text)
@@ -970,6 +986,7 @@ wchar_t* LuaGsDetour(void* lang, int id)
     g_lang = lang;
     unsigned char* b = (unsigned char*)g_luaR14;
     wchar_t* r = g_origGS(lang, id);
+    if (id < 0) { wchar_t* own = TitleOf(id); return own ? own : ReplLookup(id, r); }
     r = ReplLookup(id, r);
     if (id != 2011 || !b) return r;
     EnterCriticalSection(&g_L);

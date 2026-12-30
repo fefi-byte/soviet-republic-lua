@@ -1529,7 +1529,7 @@ static void DisplayName(unsigned char* b, wchar_t* out, int n)
     out[0] = 0;
     unsigned char* ty = rd(b + B_TYPE, 8) ? *(unsigned char**)(b + B_TYPE) : 0;
     if (!ty || !rd(ty, 0x210)) return;
-    wchar_t* w = g_getString ? g_getString(g_exe + 0x9E15A0, *(int*)(ty + 0x200)) : 0;
+    extern wchar_t* TitleOf(int id); wchar_t* w = TitleOf(*(int*)(ty + 0x200)); if (!w && g_getString) w = g_getString(g_exe + 0x9E15A0, *(int*)(ty + 0x200));
     int i = 0;
     if (w && rd(w, 2)) for (; w[i] && i < n - 1 && i < 24; ++i) out[i] = w[i];
     if (!i) {                                                      // fall back to the type name

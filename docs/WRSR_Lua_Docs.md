@@ -205,7 +205,7 @@ rule{ target = "production", kind = 6, resource = "alcohol", set = 0, days = 30,
 | Field | Meaning |
 |---|---|
 | `resource = "fabric"` | `output`/`input`: only this resource of the recipe; `base_price`/`price`: this resource; others: buildings that produce it |
-| `type = "fabric_factory"` | building type; `"licence_factory"` also matches `"9100000610/licence_factory"` |
+| `type = "fabric_factory"` | building type; `"licence_factory"` also matches `"9100000610/licence_factory"`, and so does `"/licence_factory"` (0.18.0) |
 | `kind = 6` | building kind (section 12) |
 | `building = "Building 279"` | buildings with this name (names are not unique!) – or a key `"type@x,z"` (from `b.key`) for exactly one building |
 | `education_below = 1` | average education of the workers present below 1 |
@@ -259,7 +259,7 @@ end)
 
 | Function | What |
 |---|---|
-| `factory_lines{ type =, lines = }` | lines of a factory type, in every load. Calling it again changes them, for example after a research; the shares stay. At most 12 lines, 6 goods each way |
+| `factory_lines{ type =, lines = }` | lines of a factory type, in every load. Calling it again changes them, for example after a research; the shares stay. At most 32 lines, 6 goods each way |
 | `line_shares(b, { food = 0.6 })` | shares of the workers. More than 1 in total is scaled down, the rest below 1 stands idle. Without shares the factory makes nothing. `line_shares(b)` returns them |
 | `line_info(b)` | per line `share`, `rate` (productivity while it works), `state` (`"runs"`, `"missing"`, `"full"`, `"idle"`, `"off"`), `good` (what is missing or full), `output` and `input` in tonnes per day |
 
@@ -267,6 +267,7 @@ end)
 - What one line makes and another one uses moves from the export storage to the import storage by itself.
 - The shares are not saved: keep them in `b.data`.
 - Rules (`output`, `input`, `productivity`) and the mass cap work on top.
+- The factory window shows only the goods of the lines in use, and only warns about those.
 - Example with sliders: `examples/factory_lines.lua`.
 
 ### When do changes apply?
@@ -497,6 +498,8 @@ Pipes still work: the plant can give water to normal substations. `water_supply_
 Tested in the running game (0.9.2): placing with distances, workers, power, chemicals, supply of 21 buildings, saving and loading. Not tested: delivery of chemicals by truck.
 
 The building is a workshop building of your own with `$TYPE_WATER_TREATMENT`, it is not part of the API.
+
+**Without a sewer** (`cesspit`, 0.18.0): `cesspit{ type = "/my_hut" }` lets the waste water of these buildings seep away. They still need fresh water. `type` is the end of the building type, at most 8 types; call it in every load.
 
 ### 5.6 Events of the game (`on_game_event`, `game_event_start`, 0.9.2)
 
@@ -752,6 +755,7 @@ A command starting with `=` returns the expression: `= world.year`.
 | `mass_cap(on, limit)` | tonnes out never exceed tonnes in (section 4) |
 | `building_types("pattern")` | names of all loaded building types that contain the pattern |
 | `game_text(id)` | a text of the game in the current language |
+| `building_title("/my_hut", "Holzhaus")`, `vehicle_title("/my_truck", "Lastwagen")` | name of a building or vehicle type of your own in the language of the player (0.18.0). `$NAME_STR` knows one language only; put the English name there and call this in every load. Returns the number of types |
 | `stats(days, skip)` | sums from the game's statistics; `skip = 1` starts yesterday |
 | `citizens_status_avg(index)` | average and number of citizens, same index as `citizens_status_add` |
 
@@ -862,7 +866,7 @@ The mod Exhaust Filters works together with this plugin, also with goods of your
 
 New since 0.10, measured in the running game: mods from workshop items, service vans (6 of 6 to different targets, saving with jobs running), weather on command and its end, settings with tabs, own needs in living quality, factories above 100 %, fixed prices during a rouble crisis, demolished technical services (with and without the fix), length of a calendar day (1.00 without, 13.00 with Calendar Synchronizer), `calendar_stretch` 3.6 (notices, fields, day and night, pollution, another plugin in charge), research by the calendar.
 
-New in 0.18.0, measured in the running game: `construction_kit` with one and two kits, kits from the office and from a storage, a crane that was there before the rule, saving and loading with a kit in the storage, on the truck and on the site, an ordinary site next to it, offices with the old logic, loading without the vehicle and without the buildings of the mod. Not tested: `fetch = "customs"`, buildings that need material besides the kit, kits delivered by helicopter offices or the simple construction office, sites really paid with money (only with the flag set by hand).
+New in 0.18.0, measured in the running game: `construction_kit` with one and two kits, kits from the office and from a storage, a crane that was there before the rule, saving and loading with a kit in the storage, on the truck and on the site, an ordinary site next to it, offices with the old logic, loading without the vehicle and without the buildings of the mod. Not tested: `fetch = "customs"`, buildings that need material besides the kit, kits delivered by helicopter offices or the simple construction office, sites really paid with money (only with the flag set by hand). `factory_lines` with three and four lines, a chain from crops to clothes, shares changed while running, saving and loading; `building_title` in the building window and the tooltip of the build menu.
 
 Not tested in the running game: loans with `calendar_stretch`, snow slowing down vehicles, a filter workshop in the first seconds after its construction. `debug_*` functions are for the author's tests and may change at any time.
 

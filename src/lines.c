@@ -3,13 +3,13 @@
 // line only, all other goods of the recipe are 0 in it. How often a line gets its turn is its share of the workers, so a line that waits for its raw
 // material only loses its own turns. Shares below 100 % in total leave the rest of the factory idle.
 #define LN_SETS 16
-#define LN_LINES 12
+#define LN_LINES 32
 #define LN_GOODS 6
 #define LN_BUILD 256
 typedef struct { char res[32]; float t; } LnGood;                                                   // t = tonnes per day with the whole factory on this line
 typedef struct { char name[32]; int nO, nI; LnGood o[LN_GOODS], i[LN_GOODS]; } Line;
 typedef struct { char type[64]; int n; Line l[LN_LINES]; } LineSet;
-typedef struct { unsigned char* b; unsigned hash; LineSet* s; float share[LN_LINES], credit[LN_LINES + 1], rate[LN_LINES]; int now; unsigned feed; } LineB;   // credit[LN_LINES] = idle part
+typedef struct { unsigned char* b; unsigned hash; LineSet* s; float share[LN_LINES], credit[LN_LINES + 1], rate[LN_LINES]; int now; unsigned feed; float clock; } LineB;   // credit[LN_LINES] = idle part
 static LineSet g_lnSet[LN_SETS]; static int g_nLnSet; static LineB g_lnB[LN_BUILD]; static int g_nLnB;
 
 // next line in turn, -1 = this step is idle. Every line saves up its share, the richest one is served and pays 1.

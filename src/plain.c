@@ -13,7 +13,7 @@ static void ServicesStart(void)
 void scr_display_name(unsigned char* b, wchar_t* out, int n)
 {
     out[0] = 0; unsigned char* ty = rd(b, 0x1200) ? *(unsigned char**)(b + 0x318) : 0; if (!ty || !rd(ty, 0x210)) return;
-    wchar_t* w = g_origGS ? g_origGS(g_exe + 0x9E15A0, *(int*)(ty + 0x200)) : 0; int i = 0;
+    extern wchar_t* TitleOf(int id); wchar_t* w = TitleOf(*(int*)(ty + 0x200)); if (!w && g_origGS) w = g_origGS(g_exe + 0x9E15A0, *(int*)(ty + 0x200)); int i = 0;
     if (w && rd(w, 2)) for (; w[i] && i < n - 1 && i < 24; ++i) out[i] = w[i];
     if (!i) { const char* nm = (const char*)ty, *sl = nm; for (const char* p = nm; *p && p < nm + 63; ++p) if (*p == '/') sl = p + 1;
         for (; sl[i] && i < n - 1 && i < 24; ++i) out[i] = (wchar_t)(sl[i] == '_' ? ' ' : (unsigned char)sl[i]); }

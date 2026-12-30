@@ -3,12 +3,14 @@
 // workers, power, chemicals, quality. In addition
 //   - their first water storage (raw water) is always full,
 //   - clean water from the last one goes to all buildings with water supply within 250 m, as from a water substation (exe+0x1A62E0),
+//   - (cesspit, below) needs no waterworks
 //   - the "show connections" button for water and the lines with the distance are there as for a substation (exe+0x465C30, 0x736B33).
 #define ST_KIND   0x90             // storage: 15 = water network, two entries: clean water, waste water
 #define ST_CAP    0x8C
 #define W_CLEAN   0xC428
 #define W_DIRTY   0xC430
 #define T_WATER   0xA48            // number of the water storage in a building type, -1 = no water supply
+#define T_SEWAGE  0xA4C            // number of the waste water storage in a building type, -1 = none
 #define T_FILL    0xA42            // 1 = is filled up completely by a substation, otherwise to 10 %
 #define B_SUPPLY  0x133D           // supplied by a substation; the tick clears it (exe+0x154E1B), 2 = supplied by us, stays
 #define B_PRESS   0x10A8
@@ -17,8 +19,9 @@ typedef struct { char type[64]; float quality; } WaterDef;
 static WaterDef g_wd[4]; static int g_nwd; static unsigned char* g_wType[4];                      // building type of each entry, read by the stub
 static struct { unsigned char* b; int k, first, n; } g_wb[64]; static int g_nwb; static unsigned char* g_wc[16384]; static int g_nwc; static double g_wNow; static DWORD g_wList; static int g_wOk;
 static float (*g_wMove)(float, void*, void*, float, char, float);
+static char g_cpType[8][64]; static int g_ncp; static unsigned char* g_cpB[4096]; static int g_ncpB; static DWORD g_cpList;     // cesspit{}: types and their buildings
 static void WaterClear(void) { for (int i = 0; i < g_nwc; ++i) if (IsBuilding(g_wc[i]) && g_wc[i][B_SUPPLY] == 2) g_wc[i][B_SUPPLY] = 0; g_nwb = g_nwc = 0; }
-static void WaterReset(void) { g_nwd = g_nwb = g_nwc = 0; g_wNow = 0; g_wList = 0; memset(g_wType, 0, sizeof g_wType); }
+static void WaterReset(void) { g_ncp = g_ncpB = 0; g_cpList = 0; g_nwd = g_nwb = g_nwc = 0; g_wNow = 0; g_wList = 0; memset(g_wType, 0, sizeof g_wType); }
 static int Consumer(unsigned char* t) { return t && rd(t + T_WATER, 4) && *(int*)(t + T_WATER) >= 0 && *(int*)(t + T_KIND) != 0x61; }
 static int WaterDefOf(unsigned char* t) { for (int k = 0; k < g_nwd; ++k) if (t && g_wType[k] == t) return k; return -1; }
 static void WaterLists(void)                                                                      // once a second: our buildings and whom they reach
@@ -31,8 +34,26 @@ static void WaterLists(void)                                                    
         for (int i = 0; i < g_nsorted && g_nwc < 16384; ++i) { unsigned char* b = g_sorted[i]; if (!Consumer(TypeOf(b)) || !rd(b + 0x604, 4) || *(float*)(b + 0x604) < 1) continue; float bx = 0, bz = 0; Pos(b, &bx, &bz); if (fabsf(bx - x) <= WREACH && fabsf(bz - z) <= WREACH) g_wc[g_nwc++] = b; }
         g_wb[j].n = g_nwc - g_wb[j].first; }
 }
+// cesspit{ type = "/barrack" }: waste water of these buildings seeps away, no sewer needed
+static void CesspitTick(void)
+{
+    if (!g_ncp) return;
+    if (!g_cpList || GetTickCount() - g_cpList > 1000) { g_cpList = GetTickCount() | 1; g_ncpB = 0;
+        for (int i = 0; i < g_nsorted && g_ncpB < 4096; ++i) { unsigned char* t = TypeOf(g_sorted[i]); if (!t || !rd(t + T_SEWAGE, 4) || *(int*)(t + T_SEWAGE) < 0) continue; const char* n = TName(t); size_t ln = strlen(n);
+            for (int k = 0; k < g_ncp; ++k) { size_t l = strlen(g_cpType[k]); if (ln >= l && !strcmp(n + ln - l, g_cpType[k])) { g_cpB[g_ncpB++] = g_sorted[i]; break; } } } }
+    for (int i = 0; i < g_ncpB; ++i) { unsigned char* b = g_cpB[i]; if (!IsBuilding(b)) continue; int k = *(int*)(TypeOf(b) + T_SEWAGE);
+        unsigned char** sv = (unsigned char**)(b + B_STORAGES); if (!rd(sv, 16) || !sv[0] || sv[1] <= sv[0] || (k + 1) * (long long)ST_STRIDE > sv[1] - sv[0] || !rd(sv[0] + k * ST_STRIDE, ST_STRIDE)) continue;
+        unsigned char* st = sv[0] + k * ST_STRIDE; unsigned char** v = (unsigned char**)st; if (*(int*)(st + ST_KIND) != 15 || v[1] - v[0] != 32 || !rd(v[0], 32)) continue;
+        *(float*)(v[0] + 8) = 0; *(float*)(v[0] + 24) = 0; }
+}
+static int l_cesspit(lua_State* s)
+{
+    luaL_checktype(s, 1, LUA_TTABLE); lua_getfield(s, 1, "type"); const char* t = lua_tostring(s, -1); if (!t || !t[0] || strlen(t) >= sizeof g_cpType[0]) return luaL_error(s, "cesspit: type = end of a building type is missing");
+    int k = 0; while (k < g_ncp && strcmp(g_cpType[k], t)) ++k; if (k == 8) return luaL_error(s, "cesspit: at most 8 types"); if (k == g_ncp) strcpy(g_cpType[g_ncp++], t); g_cpList = 0; lua_pushboolean(s, 1); return 1;
+}
 static void WaterTick(unsigned char* w)
 {
+    CesspitTick();
     if (!g_nwd || !g_wOk) return;
     double now = (*(int*)(w + W_YEAR) * 365.0 + *(int*)(w + W_DAY)) * 60.0 + *(float*)(w + 0x5C4), dt = (now - g_wNow) * g_dayLen; g_wNow = now;      // 60 units per day, more with a longer calendar
     if (!g_wList || GetTickCount() - g_wList > 1000) { g_wList = GetTickCount() | 1; WaterLists(); }

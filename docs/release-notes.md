@@ -28,6 +28,13 @@ New since 0.9.1: the events of the game and the weather under your control, long
 - `construction_kit{ type, vehicle, count }`: buildings that need a kit on their site. The kit is a vehicle of the mod: buy it at the customs house, store it, the construction offices bring it by themselves, it is used up when the building is finished
 - `construction_kits(b)`: how many are needed, there and on the way
 
+**Several production lines in one factory**
+- `factory_lines{ type, lines }`, `line_shares(b, {...})`, `line_info(b)`: each line makes its own goods and runs on its own, you share out the workers in per cent. The factory window shows only the goods of the lines in use
+
+**Names in the language of the player**
+- `building_title(type, name)`, `vehicle_title(type, name)`: `$NAME_STR` knows one language only
+- `cesspit{ type }`: buildings of your own that need no sewer
+
 **Citizens** (`game_value`)
 - `world.citizens`: number of inhabitants
 - `aging`, `birth_rate`, `life_expectancy`, `escape`

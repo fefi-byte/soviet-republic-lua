@@ -626,7 +626,7 @@ construction_kit{ type = "/my_school", vehicle = "/my_kit", count = 2 }      -- 
 It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 32 rules.
 
 **What happens**
-1. The player buys kits at a customs house (in the list of the tower cranes) and moves them with an open truck: *load vehicles* at the customs house, *unload vehicles* at a storage for vehicles or at a construction office.
+1. The player buys kits at a customs house (in the list of the tower cranes). With `fetch = "customs"` that is all; otherwise an open truck moves them: *load vehicles* at the customs house, *unload vehicles* at a storage for vehicles or at a construction office.
 2. Somebody places the building. Workers and material come as usual, but the work does not begin before all kits are there. Nothing is used up while it waits.
 3. A construction office of this site brings a kit with one of its open trucks. If none of them has a spare one, it fetches the nearest one from a storage, straight to the site.
 4. While kits are missing, no crane and no excavator is sent there. Other sites never get a kit.
@@ -654,7 +654,7 @@ $MOVEMENT_EMPTY_WEIGHT 4.0
 $AVAILABLE 1850 3000
 ```
 
-Size and weight decide how many fit on a truck. Two boxes of 4.8 m and 4 t went on a truck for 13 t.
+The game works out the price from the material of the vehicle, not from `$COST_RUB`: `vehicle_set("/my_kit", { cost = 0.5 })` halves it. Size and weight decide how many fit on a truck. Two boxes of 4.8 m and 4 t went on a truck for 13 t.
 
 **The building** (`building.ini`): one phase that needs a crane, no groundworks, and one `$COST_WORK_VEHICLE_STATION` per kit.
 
@@ -866,7 +866,7 @@ The mod Exhaust Filters works together with this plugin, also with goods of your
 
 New since 0.10, measured in the running game: mods from workshop items, service vans (6 of 6 to different targets, saving with jobs running), weather on command and its end, settings with tabs, own needs in living quality, factories above 100 %, fixed prices during a rouble crisis, demolished technical services (with and without the fix), length of a calendar day (1.00 without, 13.00 with Calendar Synchronizer), `calendar_stretch` 3.6 (notices, fields, day and night, pollution, another plugin in charge), research by the calendar.
 
-New in 0.18.0, measured in the running game: `construction_kit` with one and two kits, kits from the office and from a storage, a crane that was there before the rule, saving and loading with a kit in the storage, on the truck and on the site, an ordinary site next to it, offices with the old logic, loading without the vehicle and without the buildings of the mod. Not tested: `fetch = "customs"`, buildings that need material besides the kit, kits delivered by helicopter offices or the simple construction office, sites really paid with money (only with the flag set by hand). `factory_lines` with three and four lines, a chain from crops to clothes, shares changed while running, saving and loading; `building_title` in the building window and the tooltip of the build menu.
+New in 0.18.0, measured in the running game: `construction_kit` with one and two kits, kits from the office and from a storage, a crane that was there before the rule, saving and loading with a kit in the storage, on the truck and on the site, an ordinary site next to it, offices with the old logic, loading without the vehicle and without the buildings of the mod. Also `fetch = "customs"`: the office drives to the customs house and takes the kit straight to the site. `cesspit`: the waste water of a barrack with 80 residents stays at 0. Not tested: buildings that need material besides the kit, kits delivered by helicopter offices or the simple construction office, sites really paid with money (only with the flag set by hand). `factory_lines` with three and four lines, a chain from crops to clothes, shares changed while running, saving and loading; `building_title` in the building window and the tooltip of the build menu.
 
 Not tested in the running game: loans with `calendar_stretch`, snow slowing down vehicles, a filter workshop in the first seconds after its construction. `debug_*` functions are for the author's tests and may change at any time.
 

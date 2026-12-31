@@ -43,7 +43,7 @@ static void CesspitTick(void)
             for (int k = 0; k < g_ncp; ++k) { size_t l = strlen(g_cpType[k]); if (ln >= l && !strcmp(n + ln - l, g_cpType[k])) { g_cpB[g_ncpB++] = g_sorted[i]; break; } } } }
     for (int i = 0; i < g_ncpB; ++i) { unsigned char* b = g_cpB[i]; if (!IsBuilding(b)) continue; int k = *(int*)(TypeOf(b) + T_SEWAGE);
         unsigned char** sv = (unsigned char**)(b + B_STORAGES); if (!rd(sv, 16) || !sv[0] || sv[1] <= sv[0] || (k + 1) * (long long)ST_STRIDE > sv[1] - sv[0] || !rd(sv[0] + k * ST_STRIDE, ST_STRIDE)) continue;
-        unsigned char* st = sv[0] + k * ST_STRIDE; unsigned char** v = (unsigned char**)st; if (*(int*)(st + ST_KIND) != 15 || v[1] - v[0] != 32 || !rd(v[0], 32)) continue;
+        unsigned char* st = sv[0] + k * ST_STRIDE; unsigned char** v = (unsigned char**)st; if ((unsigned)(*(int*)(st + ST_KIND) - 15) > 1 || v[1] - v[0] != 32 || !rd(v[0], 32)) continue;           // 15 water, 16 waste water
         *(float*)(v[0] + 8) = 0; *(float*)(v[0] + 24) = 0; }
 }
 static int l_cesspit(lua_State* s)

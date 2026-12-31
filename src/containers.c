@@ -136,9 +136,11 @@ static void CtShop(CtRule* r, int moving)
     if (r->state == CS_GONE || r->state == CS_BUILDING) return; if (!r->at) { r->state = CS_CUSTOMS; return; } if (!r->type) { r->state = CS_GOOD; return; } if (r->have + r->onway >= r->amount) { r->state = CS_OK; return; } if (!moving) return;
     unsigned char* yard = CtYard(r->to, 10); int places = yard ? (int)*(float*)(yard + 0x8C) : 0, all = r->reserve, own = r->standing + r->coming + r->waiting; float one = CtLoad(r->type, r->good); r->state = CS_OK;
     for (int i = 0; i < g_nCtBox; ++i) all += g_ctBox[i].to == r->to;                                                       // of every good: more than it has places for would only queue up
+    int share = 0; for (int i = 0; i < g_nCt; ++i) { CtRule* o = &g_ct[i]; share += o->to == r->to && o->state != CS_GONE && o->state != CS_BUILDING && (o->have + o->onway < o->amount || o->standing + o->coming + o->waiting > 0); }
+    share = share > 1 ? (places + share - 1) / share : places; if (share < r->plan) share = r->plan;                         // several goods: each gets its part of the places, so that a slow one does not block the others
     Cache* k = GetCache(r->at); if (k && k->customsClosed) { r->state = CS_CLOSED; return; }
     for (int i = 0; i < r->plan; ++i) {
-        int st = all >= places || (r->max && own >= r->max) ? CS_LIMIT : r->have + r->onway + one > r->room + 0.01f ? CS_ROOM : CtBuy(r, r->at, r->type); if (st != CS_BUYING) { if (!i) r->state = st; return; }
+        int st = all >= places || own >= share || (r->max && own >= r->max) ? CS_LIMIT : r->have + r->onway + one > r->room + 0.01f ? CS_ROOM : CtBuy(r, r->at, r->type); if (st != CS_BUYING) { if (!i) r->state = st; return; }
         r->state = st; r->onway += one; ++r->waiting; ++own; ++all; for (int j = 0; j < g_nCt; ++j) if (g_ct[j].to == r->to) ++g_ct[j].reserve; }
 }
 // ---- the offices

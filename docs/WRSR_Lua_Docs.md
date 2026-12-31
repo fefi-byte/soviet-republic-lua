@@ -1,6 +1,6 @@
 # WRSR Lua â€“ Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.18.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.19.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 **New here?** [Getting started](Getting_Started.md) leads from the first line to a complete mod, the [Cookbook](Cookbook.md) has short scripts for "I want to ...". This page is the reference.
 
@@ -326,7 +326,7 @@ A building object checks on every access that the building still exists (error â
 
 ### Resources
 ```lua
-resource("steel")  --> { name, price_usd, price_rub, list_usd, list_rub, base_usd, base_rub }   -- list_* = price list in the customs window (0.4.6)
+resource("steel")  --> { name, title, price_usd, price_rub, list_usd, list_rub, base_usd, base_rub }   -- list_* = price list in the customs window (0.4.6); title = name in the language of the player (0.19.0)
 resources()        --> list of all resource names
 produced("fabric") --> tonnes produced since the world was loaded (factory step, all factories)
 produced()         --> { fabric = 12.5, ... }
@@ -702,7 +702,7 @@ It returns `true`, or `nil` and the reason. Not saved: call it in the script, it
 
 **The trucks.** The player gives a distribution office the customs house as a source (*load*) and the facility as a target (*unload*); the list of goods of the facility stays empty there, that is right. Its open trucks then fetch the containers: customs house, facility, home. The office goes on with its other work, a truck takes what comes first. Without such an office the containers wait at the customs house for a line of the player.
 
-**What stops the buying:** enough is there or on its way (`"ok"`), as many containers on their way or not unloaded as the facility has places, or `max` (`"limit"`), no room in the warehouse (`"warehouse_full"`; the limit of the player for this good counts), no room at the customs house (`"no_room_at_customs"`), `"no_money"`, imports stopped or the customs house closed by a rule (`"border_closed"`), `"no_customs_house"`, `"not_sold"`, `"under_construction"`, `"gone"`. While the game is paused nothing is bought.
+**What stops the buying:** enough is there or on its way (`"ok"`), as many containers on their way or not unloaded as the facility has places, or `max` (`"limit"`; with several goods each gets its share of the places), no room in the warehouse (`"warehouse_full"`; the limit of the player for this good counts), no room at the customs house (`"no_room_at_customs"`), `"no_money"`, imports stopped or the customs house closed by a rule (`"border_closed"`), `"no_customs_house"`, `"not_sold"`, `"under_construction"`, `"gone"`. While the game is paused nothing is bought.
 
 | Call | Result |
 |---|---|

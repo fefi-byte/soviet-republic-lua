@@ -484,6 +484,8 @@ static int l_resource(lua_State* s)
     if (!r) { lua_pushnil(s); return 1; }
     lua_newtable(s);
     lua_pushstring(s, (char*)r); lua_setfield(s, -2, "name");
+    if (g_lang && g_origGS) { int id = *(int*)(r + 0x40); wchar_t* w = TitleOf(id); char u[256]; if (!w) w = g_origGS(g_lang, id); if (id >= 0) w = ReplLookup(id, w);        // 0.19.0: as the player sees it
+        if (w && WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof u, 0, 0) > 1) { lua_pushstring(s, u); lua_setfield(s, -2, "title"); } }
     lua_pushnumber(s, *(float*)(r + 0x58)); lua_setfield(s, -2, "price_usd");   // 0.4.6: +0x58 is dollar (swapped before)
     lua_pushnumber(s, *(float*)(r + 0x5C)); lua_setfield(s, -2, "price_rub");
     lua_pushnumber(s, *(float*)(r + 0x60)); lua_setfield(s, -2, "list_usd");   // Preisliste Zollfenster, $ (0.4.6)

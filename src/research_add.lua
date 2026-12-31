@@ -7,7 +7,7 @@ local DEFAULT_PIC = { technical = "engineering_1", medical = "preventive_medicin
 local PLACE_OF = { academy = "/akademie|/labor_unitest|/labor_unimedizin|/labor_unisozial|/labor_ingenieur|/labor_sozial|/labor_medizin" }
 local KNOWN_FIELD = { name = 1, title = 1, description = 1, category = 1, cost = 1, year = 1, after = 1, material = 1, place = 1, unlocks = 1, icon = 1,
   rules = 1, active = 1, done = 1 }
-local ROWLIST, BY_NAME = {}, {}
+local ROWLIST, BY_NAME, FREE = {}, {}, {}
 
 local function rowlist(x) if x == nil then return {} end if type(x) == "table" then return x end return { x } end
 local function textnr(name)
@@ -78,10 +78,11 @@ function __research_merge(text)
     o[#o + 1] = "$NAME " .. textnr(d.name) .. "\n$DESC " .. textnr(d.name) + 1 .. "\n$RESEARCH_ADD\n"
     pictures_[d.name] = d.icon or DEFAULT_PIC[d.category]
   end
-  if #fresh_v == 0 then return nil, messages_v, pictures_ end
+  if #fresh_v == 0 and #FREE == 0 then return nil, messages_v, pictures_ end
+  for _, f in ipairs(FREE) do o[#o + 1] = "\n$WR_FREE_BUILDING " .. f .. "\n" end
   local whole_v = text .. table.concat(o)
   whole_v = ("\n" .. whole_v):gsub("(\n[ \t]*%$RESEARCH[ \t]+(%S+)[^\n]*\n)", function(z, n) return arrows[n] and z .. arrows[n] or nil end):sub(2)
-  messages_v[#messages_v + 1] = #fresh_v .. " research(es) added to the tree"
+  if #fresh_v > 0 then messages_v[#messages_v + 1] = #fresh_v .. " research(es) added to the tree" end
   return whole_v, messages_v, pictures_
 end
 
@@ -136,4 +137,11 @@ function research_add(d)
   validate(d)
   ROWLIST[#ROWLIST + 1] = d; BY_NAME[d.name] = d
   return d.name
+end
+-- research_free("/my_factory" [, "engineering_init"]) (0.19.2): this building type does not wait for a research, or not for this one.
+-- The game ties every building that makes a certain good to a research, for example mechanical components. Goes into the same files as research_add.
+function research_free(suffix, name)
+  if type(suffix) ~= "string" or #suffix < 3 or #suffix >= 120 or suffix:find("%s") then error("research_free: the end of a building type expected, for example \"/my_factory\"", 2) end
+  if name ~= nil and (type(name) ~= "string" or not name:find("^[%w_]+$") or #name > 60) then error("research_free: the second value is the name of a research", 2) end
+  FREE[#FREE + 1] = suffix .. " " .. (name or "*")
 end

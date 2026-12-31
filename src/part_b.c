@@ -2143,7 +2143,7 @@ static void TickDetour(void* world)
 // building types whose name ends like this (e.g. /my_lab). The game itself ignores the line.
 extern int scr_research_on; extern const unsigned scr_rva_researchload;
 extern const unsigned char* scr_research_sig(size_t* n);
-extern void scrubber_research_loaded(void); extern int scr_research_unlock(const char* res, const char* suffix);
+extern void scrubber_research_loaded(void); extern int scr_research_unlock(const char* res, const char* suffix); extern int scr_research_free(const char* res, const char* suffix);
 extern void scrubber_host(const TsmHost* h);
 #include "plain.c"
 static void (*g_origResLoad)(void);
@@ -2160,6 +2160,7 @@ static void WrUnlocks(void)
             if (k < 0) LOG("research.ini: $WR_UNLOCK_BUILDING %s - research %s not found", b2, cur);
             else if (k == 0) LOG("research.ini: $WR_UNLOCK_BUILDING %s (%s) - nothing added (already listed, or no building type ends like that)", b2, cur);
         }
+        else if (sscanf(z, "$WR_FREE_BUILDING %127s %63s", b2, a) == 2 && scr_research_free(a, b2) < 0) LOG("research_free: research %s not found", a);        // 0.19.2
     }
     free(t);
     if (lines) LOG("research.ini: %d building unlock line(s) applied", lines);

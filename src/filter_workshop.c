@@ -697,6 +697,19 @@ int scr_research_unlock(const char* res, const char* suffix)
     }
     return added;
 }
+// Building types whose name ends with 'suffix' do not wait for research 'res' ("*" = any) any more: they leave its list. -1 = research missing.
+int scr_research_free(const char* res, const char* suffix)
+{
+    unsigned char *tb, *te, *rb, *re; if (!ResTables(&tb, &te, &rb, &re)) return 0;
+    unsigned char* only = strcmp(res, "*") ? ResFind(rb, re, res) : 0; if (strcmp(res, "*") && !only) return -1; size_t ls = strlen(suffix); int gone = 0;
+    for (unsigned char* r = rb; r < re; r += RES_STRIDE) {
+        if (only && r != only) continue; unsigned char** v = (unsigned char**)(r + RES_UNLOCKVEC); if (!v[0] || v[1] <= v[0]) continue;
+        unsigned char **a = (unsigned char**)v[0], **e = (unsigned char**)v[1], **k = a;
+        for (unsigned char** p = a; p < e; ++p) { size_t lt = strnlen((const char*)*p, 0x100);
+            if (lt >= ls && !memcmp(*p + lt - ls, suffix, ls)) { H->log(TAG "  research: %s does not wait for a research any more", (const char*)*p); ++gone; } else *k++ = *p; }
+        v[1] = (unsigned char*)k; }
+    return gone;
+}
 // Called by the core after the game has read its researches (hook in part_b.c).
 // First the research from scrubber.ini (tree of the game), otherwise wr_chf of the W&R++ tree.
 void scrubber_research_loaded(void)

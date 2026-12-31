@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.19.1). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.19.2). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 **New here?** [Getting started](Getting_Started.md) leads from the first line to a complete mod, the [Cookbook](Cookbook.md) has short scripts for "I want to ...". This page is the reference.
 
@@ -386,6 +386,7 @@ Only `name`, `title` and `cost` are required.
 - New or changed researches appear when a save is loaded. Mistakes are written to `tesmioloader.log` (prefix `lua  research`), only the faulty entry is skipped.
 - The game gets a merged copy (`plugins/lua/research/_merged.ini`), the original `research.ini` is never changed. Do not rename a research later: saves remember the progress by name.
 - Example: `examples/research/example.lua`.
+- **A building of yours is locked although you never asked for it?** The game ties buildings to a research by what they do: everything that makes `mcomponents`, `chemicals`, `ecomponents` or `prefabpanels`, for example, and many kinds of buildings. `research_free("/my_factory")` in the same file takes your building out of these lists, `research_free("/my_factory", "engineering_init")` only out of this one (0.19.2).
 
 ### 5.2 Your own need (`need_add`, 0.7.0)
 

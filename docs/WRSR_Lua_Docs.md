@@ -684,7 +684,7 @@ container_supply{ to = hall, good = "food", amount = 0 }                        
 
 **What the game does by itself, and what it does not** (measured in 1.2.0.9)
 - Every customs house sells full containers in its purchase window, filter *Containers*: 10', 20' and 40', each with one of the covered goods. The price is the price of the goods, the box is free. Empty ones are not for sale, there is no container for open goods or liquids. The research *Container standards* is not asked for there, it unlocks the two facilities.
-- An open truck, a container wagon or a ship on a line of the player takes them along with *load vehicles* at the customs house and *unload* at the facility.
+- An open truck on a line of the player takes them along with *load vehicles* at the customs house and *unload* at the facility. Container wagons and ships should do the same (read from the code, not tried).
 - The 60 workers of the unloading facility empty them into its warehouse. The box is gone after that, so nothing has to be taken back. From there the goods go on by factory connection, forklift or distribution office.
 - Nobody buys the next container, and distribution offices do not carry containers (the game says so in its own help). These two things are what `container_supply` adds. Nothing appears in a warehouse by itself.
 
@@ -713,7 +713,7 @@ It returns `true`, or `nil` and the reason. Not saved: call it in the script, it
 
 - Example with a button in the window of the facility and a list of all goods: `examples/container_supply.lua`.
 - Price and import statistics are those of the purchase window. Selling a full container at a customs house pays for the goods, not for the box.
-- Only road offices send trucks. Rail offices do not carry containers; trains and ships on lines do.
+- Only road offices send trucks. Rail offices do not carry containers.
 - An open truck of an office that still has other cargo on it does not go. The game leaves such trucks standing, too.
 - **Without the plugin** nothing is bought any more. Containers stay where they are, a truck that is on its way finishes its trip, and the containers left at the customs house can be fetched by a line.
 
@@ -912,6 +912,8 @@ The mod Exhaust Filters works together with this plugin, also with goods of your
 New since 0.10, measured in the running game: mods from workshop items, service vans (6 of 6 to different targets, saving with jobs running), weather on command and its end, settings with tabs, own needs in living quality, factories above 100 %, fixed prices during a rouble crisis, demolished technical services (with and without the fix), length of a calendar day (1.00 without, 13.00 with Calendar Synchronizer), `calendar_stretch` 3.6 (notices, fields, day and night, pollution, another plugin in charge), research by the calendar.
 
 New in 0.18.0, measured in the running game: `construction_kit` with one and two kits, kits from the office and from a storage, a crane that was there before the rule, saving and loading with a kit in the storage, on the truck and on the site, an ordinary site next to it, offices with the old logic, loading without the vehicle and without the buildings of the mod. Also `fetch = "customs"`: the office drives to the customs house and takes the kit straight to the site. `cesspit`: the waste water of a barrack with 80 residents stays at 0. Not tested: buildings that need material besides the kit, kits delivered by helicopter offices or the simple construction office, sites really paid with money (only with the flag set by hand). `factory_lines` with three and four lines, a chain from crops to clothes, shares changed while running, saving and loading; `building_title` in the building window and the tooltip of the build menu.
+
+New in 0.19.0, measured in the running game: `container_supply` with one and three goods at a time, the size chosen by the trucks and the one ordered, price and import statistics, trucks of an office and a truck on a line side by side, the workers unloading them, saving and loading with containers at the customs house and on trucks, loading such a save with a version of the plugin that does not know containers (the trucks finish their trip); `container_offices(true)` from a loading facility to the customs house. Only checked outside the game: customs houses in the west (dollars), a full warehouse, a demolished facility. Not tried: trains, ships, containers of mods.
 
 Not tested in the running game: loans with `calendar_stretch`, snow slowing down vehicles, a filter workshop in the first seconds after its construction. `debug_*` functions are for the author's tests and may change at any time.
 

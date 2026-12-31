@@ -25,7 +25,7 @@
 #include "tesmio_api.h"
 
 #define TAG "window"
-#define VERSION "1.9"
+#define VERSION "1.10"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -216,7 +216,7 @@ static void GameBox(float x, float y, float w, float h, FCOL c)
 // ---------------------------------------------------------------- elements
 #include "window_api.h"
 typedef struct { FensterElem d; int hover, down; } Elem;
-#define MAXELEM 96
+#define MAXELEM 256
 typedef struct {
     int used, visible; char id[32]; unsigned serial;
     wchar_t title[96];

@@ -29,6 +29,7 @@ New since 0.9.1: the events of the game and the weather under your control, long
 - `construction_kits(b)`: how many are needed, there and on the way
 
 **Containers without hand work**
+- `container_orders(true)`: the player ticks the goods for a container unloading facility in the window of a distribution office, no window of your own needed. Full containers are bought until the storage percent are reached
 - `container_supply{ to, good, amount }`: keeps a container unloading facility supplied. Full containers are bought at the customs house at the price of the game, open trucks of a distribution office bring them, its workers unload them as always
 - `container_offices(true)`: distribution offices carry all containers between their buildings, also for export
 - `container_offers`, `container_supplies`, `container_facility`; example `container_supply.lua` with a window

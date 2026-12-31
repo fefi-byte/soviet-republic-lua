@@ -672,7 +672,18 @@ $COST_RESOURCE workers 20
 - Old saves without the new logic of the construction offices: kits are not fetched from storages, bring them to the office.
 - **Without the mod** the game deletes the kits, wherever they are, says so once and goes on. **Without the plugin** the buildings need no kits, and a kit works like a tower crane.
 
-### 5.10 Containers without hand work (`container_supply`, 0.19.0)
+### 5.10 Containers without hand work (`container_orders`, `container_supply`, 0.19.0)
+
+**The short way: no window of your own.**
+
+```lua
+container_orders(true)        -- the player orders in the window of a distribution office, as for every other building
+container_offices(true)       -- the offices carry full containers
+```
+
+In the window of a distribution office the player adds a customs house (*load*) and a container unloading facility (*unload*). With an open truck in the office the box of the facility now offers the goods that are sold in containers. **Ticked goods are bought** in full containers and brought until the *storage percent* are reached. Nothing ticked is no order, so nobody buys everything by accident. If the player has set *Limit amount* for a good in the window of the facility, the percent count for that limit; without limits the ticked goods share the warehouse. Which currency is paid depends on the customs house the player has chosen. All of it is kept in the save by the game itself.
+
+**The long way: orders of a script** (`container_supply`)
 
 Keeps a container unloading facility supplied with a good: buys full containers at a customs house and lets the trucks of a distribution office bring them.
 
@@ -698,7 +709,7 @@ container_supply{ to = hall, good = "food", amount = 0 }                        
 | `lot` | containers bought at a time. Not given: as many as fit on one truck |
 | `max` | containers of this order that are not unloaded yet, at most |
 
-It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 32 orders. Containers and trucks on their way are part of the save as always.
+It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 96 orders. An order of a script goes before the ticks of an office for the same building and good. Containers and trucks on their way are part of the save as always.
 
 **The trucks.** The player gives a distribution office the customs house as a source (*load*) and the facility as a target (*unload*); the list of goods of the facility stays empty there, that is right. Its open trucks then fetch the containers: customs house, facility, home. The office goes on with its other work, a truck takes what comes first. Without such an office the containers wait at the customs house for a line of the player.
 
@@ -706,10 +717,11 @@ It returns `true`, or `nil` and the reason. Not saved: call it in the script, it
 
 | Call | Result |
 |---|---|
-| `container_supplies([b])` | list of orders: `building`, `good`, `amount`, `have` (tonnes in the warehouse), `coming_tonnes`, `standing` (containers at the facility), `on_the_way`, `at_customs`, `size`, `customs`, `state`, `bought`, `paid_usd`, `paid_rub` (since loading) |
+| `container_supplies([b])` | list of orders: `building`, `good`, `amount`, `have` (tonnes in the warehouse), `coming_tonnes`, `standing` (containers at the facility), `on_the_way`, `at_customs`, `size`, `customs`, `state`, `bought`, `paid_usd`, `paid_rub` (since loading), `by` (`"office"` = ticked in an office, `"script"`) |
 | `container_offers([good])` | what the customs houses sell in containers now: `{ size =, text =, good =, tonnes =, usd =, rub = }`, `text` is the number of the name for `game_text` |
 | `container_facility(b)` | `"unload"`, `"load"` or `nil` |
-| `container_offices(true)` | distribution offices carry **all** containers between their buildings, not only those of an order: bought by hand at the customs house, or from a loading facility to the customs house for export. Off after loading, call it in the script |
+| `container_offices(true)` | distribution offices carry **all** containers between their buildings, not only those of an order: bought by hand at the customs house, or from a loading facility to the customs house for export. With goods ticked at the unloading facility only these. Off after loading, call it in the script |
+| `container_orders(true)` | see above. Off after loading, call it in the script |
 
 - Example with a button in the window of the facility and a list of all goods: `examples/container_supply.lua`.
 - Price and import statistics are those of the purchase window. Selling a full container at a customs house pays for the goods, not for the box.
@@ -997,6 +1009,7 @@ w:image { tex="editor/window_eye.png", w=48, h=48 }
 | `ui.get(id)`, `ui.remove(id)` | a window by its id |
 
 - Coordinates: windows in screen pixels, elements relative to the content (below the title bar).
+- A window holds up to 256 elements (96 before 0.19.0).
 - Colours: `0xAARRGGBB` or `"#RRGGBB"`. Font sizes: the nearest font of the game (13.6 / 17.6 / 19.2 / 20 / 24 / 32).
 - Callbacks (`on_click`, `on_change`, `on_close`) run in the game tick, also while the game is paused.
 - **Reload:** when a file in `plugins/lua` is saved, the plugin rebuilds the Lua state after about 1 s, as on loading: `data`, `building_data` and saved rules stay, windows are created anew. No restart of the game needed.

@@ -1,6 +1,6 @@
 # WRSR Lua
 
-Lua 5.4 for **Workers & Resources: Soviet Republic 1.2.0.9**. Your scripts run the republic, comrade: recipes, prices, wear, citizens, weather, the calendar. A plugin for **TesmioLoader 0.4.6** (API 4). Current version: **0.19.0**.
+Lua 5.4 for **Workers & Resources: Soviet Republic 1.2.0.9**. Your scripts run the republic, comrade: recipes, prices, wear, citizens, weather, the calendar. A plugin for **TesmioLoader 0.4.6** (API 4). Current version: **0.19.1**.
 
 ```lua
 -- plugins/lua/mods/mymod/main.lua

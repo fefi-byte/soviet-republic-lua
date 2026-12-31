@@ -16,7 +16,7 @@
 // Half of an order: +0x00 on, +0x04 share, +0x08 goods, +0x28 do not wait, lists of what may be loaded: +0x38 +0x50 groups, +0x68 +0x80 goods in containers, +0x98 +0xB0 types.
 // Office (kind 43): +0xC70 vehicles, +0xD38 its buildings: { +0x00 reachable, +0x08 building, +0x10 order as above }.
 #include <stddef.h>
-#define CT_MAX 96
+#define CT_MAX 256
 #define CT_BOX 512
 #ifndef CT_TEST
 #define CT_CREATE(w, b, g, t, ty) (((unsigned long long (*)(void*, void*, void*, float, void*, KIT_MORE))(g_exe + 0x1E5840))(w, b, g, t, ty, KIT_0) & 0xFF)
@@ -201,37 +201,44 @@ static void CtOffice(unsigned char* o)
         }
     }
 }
-// ---- orders made with the window of an office: customs house = source, unloading facility = target, goods ticked there, "storage percent" as usual.
-// Nothing ticked is no order: nobody shall buy everything by accident. The percent count for the limit the player has set for a good in the window of the
-// facility; without a limit the ticked goods share the warehouse.
-static void CtTicks(void)
-{
-    for (int i = 0; i < g_nCt; ++i) g_ct[i].seen = 0; unsigned char** b; int n = g_ctTicks ? Buildings(&b) : 0;
-    for (int i = 0; i < n; ++i) { unsigned char* o = b[i]; if (CtKind(o) != 43 || !CtDone(o)) continue;
-        CT_EACH(f, o + 0xD38) {
-            unsigned char *to = *f && **f ? *(unsigned char**)(*f + 8) : 0, *u = to ? CtServes(o, to, 1) : 0, *s = u ? CtStore(to) : 0; if (!s || !CtDone(to)) continue; u += 0xC8; SVec* g = (SVec*)(u + 8); int k = (int)((g->e - g->b) / 16), ng = 0; if (k <= 0) continue;
-            for (int j = 0; j < k; ++j) ng += CtSlot(s, *(unsigned char**)(g->b + j * 16), 0) != 0;
-            for (int j = 0; j < k; ++j) {
-                unsigned char *good = *(unsigned char**)(g->b + j * 16), *l = CtSlot(s, good, 0x18), *house = 0; float all = *(float*)(s + 0x8C) * CtDensity(good, *(int*)(s + 0x90)); if (!CtSlot(s, good, 0) || !(all > 0)) continue;
-                CtRule q; memset(&q, 0, sizeof q); q.to = to; q.good = good; q.office = 1; q.amount = *(float*)(u + 4) * (l && *(float*)(l + 12) > 0.1f ? *(float*)(l + 8) * all : all / ng); if (!(q.amount > 0)) continue;
-                CT_EACH(e, o + 0xD38) { unsigned char* a = *e && **e ? *(unsigned char**)(*e + 8) : 0; if (a && a != to && CtKind(a) == 20 && CtServes(o, a, 0) && (!house || !CtHouse(house, &q))) house = a; }
-                if (!house) continue; q.from = house; int x = 0; while (x < g_nCt && (g_ct[x].to != to || g_ct[x].good != good)) ++x;
-                if (x < g_nCt) { CtRule* r = &g_ct[x]; if (!r->office) continue; if (!r->seen || q.amount > r->amount) r->amount = q.amount, r->from = q.from; r->seen = 1; }                       // a script goes first
-                else if (g_nCt < CT_MAX) { q.seen = 1; q.state = CS_BUYING; g_ct[g_nCt++] = q; } } } }
-    for (int i = 0; i < g_nCt;) if (g_ct[i].office && !g_ct[i].seen) { memmove(g_ct + i, g_ct + i + 1, (g_nCt - i - 1) * sizeof *g_ct); --g_nCt; } else ++i;
-}
 static unsigned char* g_ctSold[64]; static volatile int g_nCtSold;     // goods that are sold in containers now, for the window; it draws on another thread, so the list is only ever filled up
 static void CtSold(void)
 {
     static int year; int y = *(int*)(World() + 0x5BC); if (y == year && g_nCtSold) return; year = y; unsigned char *t, *r; int nt = VehList(&t), nr = Resources(&r), n = 0;
     for (int k = 0; k < nr && n < 64; ++k) { unsigned char* g = r + (size_t)k * R_STRIDE; if (!g[0xC8]) continue; for (int i = 0; i < nt; ++i) { unsigned char* ty = t + (size_t)i * VT_SIZE; if (*(int*)(ty + 0x2B8) == 9 && CtFor(ty, g)) { g_ctSold[n++] = g; break; } } } g_nCtSold = n;
 }
+// ---- orders made with the window of an office: customs house = source, unloading facility = target, goods ticked there, "storage percent" as usual.
+// Nothing ticked is everything, as in the rest of the game: every good that is sold in containers. An office only buys what it can carry: it needs an open truck.
+// Goods for containers ticked at the customs house (an office with covered trucks as well) narrow it down, as they do for loose goods. The percent count for
+// the limit the player has set for a good in the window of the facility; without a limit the goods share the warehouse.
+static int CtFlat(unsigned char* o)                                    // a truck with a platform in this office?
+{ CT_EACH(v, o + 0xC70) { unsigned char* t = *v ? CtVt(*v) : 0; if (t && *(int*)(t + 0x2B8) == 1 && *(unsigned char**)(t + 0x7C90) - *(unsigned char**)(t + 0x7C88) >= 0x80) return 1; } return 0; }
+static int CtIs(unsigned char* good) { for (int i = 0; i < g_nCtSold; ++i) if (g_ctSold[i] == good) return 1; return 0; }
+static int CtMayLoad(unsigned char* load, unsigned char* good)
+{ SVec* g = (SVec*)(load + 8); int any = 0; for (unsigned char* p = g->b; p < g->e; p += 16) { if (*(unsigned char**)p == good) return 1; any |= CtIs(*(unsigned char**)p); } return !any; }
+static void CtTicks(void)
+{
+    for (int i = 0; i < g_nCt; ++i) g_ct[i].seen = 0; unsigned char** b; int n = g_ctTicks ? Buildings(&b) : 0;
+    for (int i = 0; i < n; ++i) { unsigned char* o = b[i]; if (CtKind(o) != 43 || !CtDone(o) || !CtFlat(o)) continue;
+        CT_EACH(f, o + 0xD38) {
+            unsigned char *to = *f && **f ? *(unsigned char**)(*f + 8) : 0, *u = to ? CtServes(o, to, 1) : 0, *s = u ? CtStore(to) : 0, *good[64], *from[64]; int k = 0; if (!s || !CtDone(to)) continue; u += 0xC8;
+            for (int j = 0; j < g_nCtSold; ++j) {                      // which goods, and from which customs house of this office
+                CtRule q; memset(&q, 0, sizeof q); q.to = to; q.good = g_ctSold[j]; if (!CtSlot(s, q.good, 0) || !CtTicked(u, q.good)) continue; from[k] = 0;
+                CT_EACH(e, o + 0xD38) { unsigned char *a = *e && **e ? *(unsigned char**)(*e + 8) : 0, *l = a && a != to && CtKind(a) == 20 ? CtServes(o, a, 0) : 0; if (l && !from[k] && CtHouse(a, &q) && CtMayLoad(l, q.good)) from[k] = a; }
+                if (from[k]) good[k++] = q.good; }
+            for (int j = 0; j < k; ++j) {
+                unsigned char* l = CtSlot(s, good[j], 0x18); float all = *(float*)(s + 0x8C) * CtDensity(good[j], *(int*)(s + 0x90)), t = *(float*)(u + 4) * (l && *(float*)(l + 12) > 0.1f ? *(float*)(l + 8) * all : all / k); if (!(t > 0)) continue;
+                int x = 0; while (x < g_nCt && (g_ct[x].to != to || g_ct[x].good != good[j])) ++x;
+                if (x < g_nCt) { CtRule* r = &g_ct[x]; if (!r->office) continue; if (!r->seen || t > r->amount) r->amount = t, r->from = from[j]; r->seen = 1; }                                     // a script goes first
+                else if (g_nCt < CT_MAX) { CtRule* r = &g_ct[g_nCt++]; memset(r, 0, sizeof *r); r->to = to; r->good = good[j]; r->from = from[j]; r->amount = t; r->office = r->seen = 1; r->state = CS_BUYING; } } } }
+    for (int i = 0; i < g_nCt;) if (g_ct[i].office && !g_ct[i].seen) { memmove(g_ct + i, g_ct + i + 1, (g_nCt - i - 1) * sizeof *g_ct); --g_nCt; } else ++i;
+}
 // the list of goods for the box of a building in the window of an office: with an open truck there, an unloading facility offers what comes in containers
 static int CtShown(unsigned char* unload, SVec* given, SVec* out, unsigned char** buf, int max)
 {
     if (!g_ctTicks || !unload || !given) return 0; unsigned char **b, *o = 0, *to = 0; int n = Buildings(&b), k = 0;
     for (int i = 0; i < n && !to; ++i) if (CtKind(b[i]) == 43) CT_EACH(e, b[i] + 0xD38) if (*e && *(unsigned char**)(*e + 16) + 0xC8 == unload) { o = b[i]; to = *(unsigned char**)(*e + 8); break; }
-    unsigned char* s = to ? CtStore(to) : 0; if (!s) return 0; int flat = 0; CT_EACH(v, o + 0xC70) { unsigned char* t = *v ? CtVt(*v) : 0; if (t && *(int*)(t + 0x2B8) == 1 && *(unsigned char**)(t + 0x7C90) - *(unsigned char**)(t + 0x7C88) >= 0x80) flat = 1; } if (!flat) return 0;
+    if (!to || !CtStore(to) || !CtFlat(o)) return 0; unsigned char* s = CtStore(to);
     for (unsigned char** p = (unsigned char**)given->b; p < (unsigned char**)given->e && k < max; ++p) buf[k++] = *p;
     for (int i = 0; i < g_nCtSold && k < max; ++i) { int j = 0; while (j < k && buf[j] != g_ctSold[i]) ++j; if (j == k && CtSlot(s, g_ctSold[i], 0)) buf[k++] = g_ctSold[i]; }
     out->b = (unsigned char*)buf; out->e = out->c = (unsigned char*)(buf + k); return k;
@@ -239,7 +246,9 @@ static int CtShown(unsigned char* unload, SVec* given, SVec* out, unsigned char*
 static void CtTick(void)                                               // outside of the game's own loops, every 1.5 seconds
 {
     static DWORD last; static float clock = -1; if (!g_ctOk || (!g_nCt && !g_ctAll && !g_ctTicks) || GetTickCount() - last < 1500) return; last = GetTickCount(); if (!CT_READY()) return; unsigned char* w = World(); float now = *(float*)(w + 0x5C4); int moving = clock >= 0 && now != clock; clock = now;
-    CtTicks(); if (g_ctTicks) CtSold(); CtLook(); for (int i = 0; i < g_nCt; ++i) { g_ct[i].reserve = 0; CtClaim(&g_ct[i]); } for (int i = 0; i < g_nCt; ++i) CtShop(&g_ct[i], moving); if (!moving) return;
+    if (g_ctTicks) CtSold(); CtTicks(); CtLook(); for (int i = 0; i < g_nCt; ++i) { g_ct[i].reserve = 0; CtClaim(&g_ct[i]); } static unsigned char done[CT_MAX]; memset(done, 0, sizeof done);
+    for (int k = 0; k < g_nCt; ++k) { int j = -1; float low = 0;       // what is shortest compared with its target first: the places are few, the last goods of the list shall get their turn as well
+        for (int i = 0; i < g_nCt; ++i) { float q = g_ct[i].amount > 0 ? (g_ct[i].have + g_ct[i].onway) / g_ct[i].amount : 0; if (!done[i] && (j < 0 || q < low)) j = i, low = q; } done[j] = 1; CtShop(&g_ct[j], moving); } if (!moving) return;
     unsigned char** b; int n = Buildings(&b); for (int i = 0; i < n; ++i) if (b[i] && CtKind(b[i]) == 43 && CtDone(b[i])) CtOffice(b[i]);
 }
 // ---- Lua
@@ -261,7 +270,7 @@ static int l_container_supply(lua_State* s)
     unsigned char* st = CtStore(q.to); int hit = 0, nt = VehSync() ? VehList(&t) : 0;
     for (int k = 0; k < nt && !hit; ++k) { unsigned char* y = t + (size_t)k * VT_SIZE; hit = st && *(int*)(y + 0x8650) == *(int*)(st + 0x90) && CtFor(y, q.good) && (!q.size[0] || KitName(q.size, y)); }
     if (!hit) { lua_pushnil(s); lua_pushstring(s, "no container with this good for this building"); return 2; }
-    if (i == CT_MAX) { lua_pushnil(s); lua_pushstring(s, "at most 96 orders"); return 2; }
+    if (i == CT_MAX) { lua_pushnil(s); lua_pushstring(s, "at most 256 orders"); return 2; }
     if (i < g_nCt) memcpy(&q.state, &g_ct[i].state, sizeof q - offsetof(CtRule, state)); else ++g_nCt, q.state = CS_BUYING; g_ct[i] = q; lua_pushboolean(s, 1); return 1;
 }
 #define CT_NUM(k, v) (lua_pushnumber(s, (double)(v)), lua_setfield(s, -2, k))

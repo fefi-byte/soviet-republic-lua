@@ -1,6 +1,6 @@
 # WRSR Lua – Documentation
 
-Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.19.0). What can go wrong: [README, Known trouble](../README.md#known-trouble).
+Lua scripting for Workers & Resources: Soviet Republic 1.2.0.9, as the TesmioLoader plugin `LuaApiWaR` (version 0.19.1). What can go wrong: [README, Known trouble](../README.md#known-trouble).
 
 **New here?** [Getting started](Getting_Started.md) leads from the first line to a complete mod, the [Cookbook](Cookbook.md) has short scripts for "I want to ...". This page is the reference.
 
@@ -681,7 +681,7 @@ container_orders(true)        -- the player orders in the window of a distributi
 container_offices(true)       -- the offices carry full containers
 ```
 
-In the window of a distribution office the player adds a customs house (*load*) and a container unloading facility (*unload*). With an open truck in the office the box of the facility now offers the goods that are sold in containers. **Ticked goods are bought** in full containers and brought until the *storage percent* are reached. Nothing ticked is no order, so nobody buys everything by accident. If the player has set *Limit amount* for a good in the window of the facility, the percent count for that limit; without limits the ticked goods share the warehouse. Which currency is paid depends on the customs house the player has chosen. All of it is kept in the save by the game itself.
+In the window of a distribution office the player adds a customs house (*load*) and a container unloading facility (*unload*). With an open truck in the office the box of the facility now offers the goods that are sold in containers. **Ticked goods are bought** in full containers and brought until the *storage percent* are reached. Nothing ticked means everything that is sold in containers, as in the rest of the game (0.19.1). An office without an open truck buys nothing. If the player has set *Limit amount* for a good in the window of the facility, the percent count for that limit; without limits the goods share the warehouse; a limit of 0 % leaves a good out. Which currency is paid depends on the customs house the player has chosen. All of it is kept in the save by the game itself.
 
 **The long way: orders of a script** (`container_supply`)
 
@@ -709,7 +709,7 @@ container_supply{ to = hall, good = "food", amount = 0 }                        
 | `lot` | containers bought at a time. Not given: as many as fit on one truck |
 | `max` | containers of this order that are not unloaded yet, at most |
 
-It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 96 orders. An order of a script goes before the ticks of an office for the same building and good. Containers and trucks on their way are part of the save as always.
+It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 256 orders. An order of a script goes before the ticks of an office for the same building and good. Containers and trucks on their way are part of the save as always.
 
 **The trucks.** The player gives a distribution office the customs house as a source (*load*) and the facility as a target (*unload*); the list of goods of the facility stays empty there, that is right. Its open trucks then fetch the containers: customs house, facility, home. The office goes on with its other work, a truck takes what comes first. Without such an office the containers wait at the customs house for a line of the player.
 

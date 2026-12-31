@@ -28,6 +28,7 @@ static int Pos(U8* b, float* x, float* z) { *x = *(float*)(b + 0x10); *z = *(flo
 #define KIT_PUSH(vec, p) Push(vec, *(p))
 static int g_gone;
 #define KIT_GONE(w, v) (++g_gone, Cut((w) + 0x128C8, v), Cut(*(U8**)((v) + 0x4F8) + 0xC70, v), *(U8**)((v) + 0x4F0) ? Cut(*(U8**)((v) + 0x4F0) + 0xC70, v) : (void)0)
+#define KIT_CARRY(truck, kit) (!(truck)[0x900])                          // 0x900: too small, only here
 #include "../src/ghosts.c"
 #include "../src/kits.c"
 static int bad, n; static void ok(int c, const char* t) { ++n; if (!c) { ++bad; printf("FAILED %s\n", t); } }
@@ -74,9 +75,16 @@ int main(void)
     r = LUA("return construction_kits(site) == nil"); ok(r, "finished: nothing needed");
 
     U8* h = B(hall, 100, 0); Push(h + 0x880, o); g_now += 3000; KitTick(); ok(*(U8**)(k1 + 0x4F8) == o && *(U8**)(k3 + 0x4F8) == cu, "two needed, one in a storage"); Send(h, k1, o); Arrive(k1, h); KitWorkDetour(0, h, 0, 0); ok(*(float*)(h + 0x604) == 0, "one of two: no work");
-    g_kit[1].fetch = 2; g_now += 3000; KitTick(); ok(*(U8**)(k3 + 0x4F8) == cu, "office full: nothing is fetched"); Cut(o + 0xC70, crane); g_now += 3000; KitTick(); ok(*(U8**)(k3 + 0x4F8) == o, "fetch = customs");
+    g_kit[1].fetch = 2; g_now += 3000; KitTick(); ok(*(U8**)(k3 + 0x4F8) == o, "fetch = customs, an office without a free place fetches too");
     g_home = o; Send(h, k3, o); Arrive(k3, h); KitWorkDetour(0, h, 0, 0); KitWorkDetour(0, h, 0, 0); ok(!Count(h + 0xC70), "taken home"); KitTick(); ok(g_gone == 3 && *(float*)(h + 0x604) == 1, "both are used up");
     r = LUA("return construction_kit{ type = '/hut', count = 0 }"); ok(r && g_nKit == 1, "count = 0 takes the rule back");
+
+    U8 *o2 = B(BT("office", 12, 1), 5000, 1), *o3 = B(BT("office", 12, 9), 9000, 1), *h2 = B(hall, 100, 0); lua_pushlightuserdata(s, h2); lua_setglobal(s, "site"); g_kit[0].n = 1;
+    #define WHY(x) LUA("return construction_kits(site).why == " x)
+    r = WHY("\"no_office\""); ok(r, "why: no office"); Push(h2 + 0x880, o2); Push(h2 + 0x880, o3); r = WHY("\"no_kit\""); ok(r, "why: no kit"); U8 *k4 = V(kt, y1); r = WHY("\"no_truck\""); ok(r, "why: no truck");
+    U8* tr2 = VT("vehicles/small", 1, 60); tr2[0x900] = 1; V(tr2, o3); r = WHY("\"truck_too_small\""); ok(r, "why: truck too small"); g_now += 3000; KitTick(); ok(*(U8**)(k4 + 0x4F8) == y1, "a truck that is too small fetches nothing");
+    V(tr, o2); r = WHY("\"waiting\""); ok(r, "why: about to be fetched"); g_kit[0].fetch = 0; r = WHY("\"by_hand\""); ok(r, "why: by hand"); g_kit[0].fetch = 1; g_world[0x1450D] = 0; r = WHY("\"old_offices\""); ok(r, "why: old offices"); g_world[0x1450D] = 1;
+    V(tr, o3); g_now += 3000; KitTick(); ok(*(U8**)(k4 + 0x4F8) == o3, "the office with a free place comes first, even if it is farther away"); r = WHY("\"waiting\""); ok(r, "why: owned by the office, not under way yet"); Send(h2, k4, o3); r = WHY("nil"); ok(r, "why: on the way");
 
     U8 *police = B(BT("police", 77, 0), 0, 1), *dead = calloc(1, 0x1430); Push(police + 0xF90, a); Push(police + 0xF90, dead); Push(police + 0xF90, h); Push(police + 0xF90, dead);
     ok(GhostLists() == 2 && Count(police + 0xF90) == 2 && (*(U8***)(police + 0xF90))[0] == a && (*(U8***)(police + 0xF90))[1] == h, "deleted buildings leave the list, order kept"); ok(GhostLists() == 0, "nothing left to find");

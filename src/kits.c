@@ -17,6 +17,7 @@
 #define KT_MAX 32
 #ifndef KIT_TEST
 #define KIT_PUSH(vec, p) ((void (*)(void*, void*, KIT_MORE))(g_exe + 0x54960))(vec, p, KIT_0)                                                        // the game's own push_back for pointers
+#define KIT_CARRY(truck, kit) (((unsigned long long (*)(void*, void*, void*, void*, KIT_MORE))(g_exe + 0x401750))(0, truck, kit, 0, KIT_0) & 0xFF)      // types: does it fit? The offices ask the same
 #define KIT_GONE(w, v) ((void (*)(void*, void*, char, char, char, char, float, KIT_MORE))(g_exe + 0x3FFA60))(w, v, 0, 0, 0, 0, 0, KIT_0)
 #endif
 typedef struct { char type[96], veh[96]; int n, fetch; } Kit;                               // fetch: 0 no, 1 storages, 2 customs houses too
@@ -101,12 +102,18 @@ static int KitBusy(unsigned char* v)                                   // on an 
     if (by) KT_EACH(r, by + 0x680) if (*r && *(float*)(*r + 0x604) < 1) return 1;
     return 0;
 }
-static int KitTruck(unsigned char* o)                                  // open truck and a free place (type +0x1148: places, 32 bytes each)
+// can this office fetch a kit of type kt? 1 = yes, 2 = yes, but all its places are taken (type +0x1148: places, 32 bytes each), -1 = no open truck, -2 = the open trucks are too small
+static int KitTruck(unsigned char* o, unsigned char* kt)
 {
-    unsigned char *t = *(unsigned char**)(o + B_TYPE), **p; if (!t || *(int*)(t + 0x368) != 12) return 0; p = (unsigned char**)(t + 0x1148);
-    if (*(unsigned char***)(o + 0xC78) - *(unsigned char***)(o + 0xC70) >= (p[1] - p[0]) / 32) return 0;
-    KT_EACH(v, o + 0xC70) { unsigned char* y = *v ? *(unsigned char**)(*v + 0x1748) : 0; if (y && *(int*)(y + 0x8650) == 1 && *(float*)(y + 0x8674) > 0) return 1; }
-    return 0;
+    unsigned char *t = *(unsigned char**)(o + B_TYPE), **p; int r = -1; if (!t || *(int*)(t + 0x368) != 12) return -1; p = (unsigned char**)(t + 0x1148);
+    KT_EACH(v, o + 0xC70) { unsigned char* y = *v ? *(unsigned char**)(*v + 0x1748) : 0; if (!y || *(int*)(y + 0x8650) != 1 || !(*(float*)(y + 0x8674) > 0)) continue; r = -2; if (!KIT_CARRY(y, kt)) continue;
+        return *(unsigned char***)(o + 0xC78) - *(unsigned char***)(o + 0xC70) >= (p[1] - p[0]) / 32 ? 2 : 1; }
+    return r;
+}
+static unsigned char* KitStored(const Kit* k, unsigned char* v)          // a kit that may be taken: the building it stands in, which also owns it
+{
+    unsigned char* at = v ? *(unsigned char**)(v + 0x4F0) : 0, *t = at && at == *(unsigned char**)(v + 0x4F8) ? *(unsigned char**)(at + B_TYPE) : 0;
+    return !t || !KitIs(k, v) || *(int*)(t + 0x368) == 12 || (*(int*)(t + 0x368) == 20 && k->fetch < 2) || *(float*)(at + 0x604) < 1 ? 0 : at;
 }
 static void KitFetch(void)
 {
@@ -119,10 +126,9 @@ static void KitFetch(void)
             int j = 0; while (j < nres && res[j] != *v) ++j; if (j == nres && nres < 128) { res[nres++] = *v; --want; } }
         for (; want > 0; --want) {
             unsigned char *kit = 0, *off = 0; float best = 0;
-            KT_EACH(o, s + 0x880) { float x, z, x2, z2; if (!*o || !KitTruck(*o) || !Pos(*o, &x, &z)) continue;
-                KT_EACH(v, w + 0x128C8) { unsigned char* at = *v ? *(unsigned char**)(*v + 0x4F0) : 0, *t = at && at == *(unsigned char**)(*v + 0x4F8) ? *(unsigned char**)(at + B_TYPE) : 0;
-                    if (!t || !KitIs(k, *v) || *(int*)(t + 0x368) == 12 || (*(int*)(t + 0x368) == 20 && k->fetch < 2) || *(float*)(at + 0x604) < 1 || !Pos(at, &x2, &z2)) continue;
-                    float q = (x - x2) * (x - x2) + (z - z2) * (z - z2); if (!kit || q < best) { kit = *v; off = *o; best = q; } } }
+            KT_EACH(v, w + 0x128C8) { float x, z, x2, z2; unsigned char* at = KitStored(k, *v); if (!at || !Pos(at, &x2, &z2)) continue;
+                KT_EACH(o, s + 0x880) { int may = *o ? KitTruck(*o, *(unsigned char**)(*v + 0x1748)) : 0; if (may <= 0 || !Pos(*o, &x, &z)) continue;
+                    float q = (x - x2) * (x - x2) + (z - z2) * (z - z2) + (may == 2 ? 1e12f : 0); if (!kit || q < best) { kit = *v; off = *o; best = q; } } }   // an office with a free place first
             if (!kit) break;
             *(unsigned char**)(kit + 0x4F8) = off; KIT_PUSH(off + 0xC70, &kit); *(int*)(kit + 0x50C) = 8;
             if (nres < 128) res[nres++] = kit;
@@ -131,6 +137,15 @@ static void KitFetch(void)
 #endif
         }
     }
+}
+// why a site has no kit yet: 0 = all there or on the way
+static const char* KitWhy(const Kit* k, unsigned char* s)
+{
+    unsigned char* w = World(); int offices = 0, stored = 0, truck = -1; if (KitsThere(k, s) + KitsComing(k, s) >= k->n) return 0;
+    if (!w[0x1450D]) return "old_offices"; if (!k->fetch) return "by_hand";
+    KT_EACH(o, s + 0x880) if (*o) { ++offices; KT_EACH(v, *o + 0xC70) if (*v && KitIs(k, *v) && !KitBusy(*v)) return "waiting"; } if (!offices) return "no_office";
+    KT_EACH(v, w + 0x128C8) if (KitStored(k, *v)) { ++stored; KT_EACH(o, s + 0x880) { int t = *o ? KitTruck(*o, *(unsigned char**)(*v + 0x1748)) : -1; if (t > 0) return "waiting"; if (t < truck) truck = t; } }
+    return !stored ? "no_kit" : truck == -2 ? "truck_too_small" : "no_truck";
 }
 static void KitTick(void)                                              // outside of the game's own loops
 {
@@ -162,7 +177,8 @@ static int l_construction_kits(lua_State* s)
 {
     unsigned char* b = ToB(s, 1); Kit* k = KitSite(b); if (!k) { lua_pushnil(s); return 1; }
     lua_newtable(s); lua_pushinteger(s, k->n); lua_setfield(s, -2, "need"); lua_pushinteger(s, KitsThere(k, b)); lua_setfield(s, -2, "there");
-    lua_pushinteger(s, KitsComing(k, b)); lua_setfield(s, -2, "coming"); lua_pushstring(s, k->veh); lua_setfield(s, -2, "vehicle"); return 1;
+    lua_pushinteger(s, KitsComing(k, b)); lua_setfield(s, -2, "coming"); lua_pushstring(s, k->veh); lua_setfield(s, -2, "vehicle");
+    const char* why = KitWhy(k, b); if (why) { lua_pushstring(s, why); lua_setfield(s, -2, "why"); } return 1;
 }
 static void KitInstall(void)
 {
@@ -171,8 +187,8 @@ static void KitInstall(void)
         sAsk[21] = { 0x4C,0x89,0x4C,0x24,0x20, 0x4C,0x89,0x44,0x24,0x18, 0x48,0x89,0x54,0x24,0x10, 0x53, 0x55, 0x41,0x54, 0x41,0x55 },
         sGo[20] = { 0x48,0x8B,0xC4, 0x41,0x56, 0x48,0x81,0xEC,0x80,0x00,0x00,0x00, 0x48,0xC7,0x40,0xA8,0xFE,0xFF,0xFF,0xFF },
         sFit[15] = { 0x40,0x56, 0x48,0x83,0xEC,0x20, 0x49,0x8B,0xF0, 0x4C,0x8B,0xC1, 0x48,0x85,0xF6 },
-        sPush[14] = { 0x48,0x89,0x5C,0x24,0x08, 0x57, 0x48,0x83,0xEC,0x20, 0x48,0x8B,0x41,0x08 };
-    g_kitOk = g_use && g_gv[GV_SITE].ok && GvSig(0x3FFA60, sGone, 15) && GvSig(0x1719A0, sWork, 20) && GvSig(0x167C40, sPlan, 18) && GvSig(0x169440, sGo, sizeof sGo) && GvSig(0x165D40, sAsk, 21) && GvSig(0x16A5D0, sFit, 15) && GvSig(0x54960, sPush, 14)
+        sCarry[14] = { 0x48,0x8B,0xC4, 0x55, 0x57, 0x41,0x54, 0x41,0x56, 0x41,0x57, 0x48,0x8D,0x68 }, sPush[14] = { 0x48,0x89,0x5C,0x24,0x08, 0x57, 0x48,0x83,0xEC,0x20, 0x48,0x8B,0x41,0x08 };
+    g_kitOk = g_use && g_gv[GV_SITE].ok && GvSig(0x3FFA60, sGone, 15) && GvSig(0x1719A0, sWork, 20) && GvSig(0x167C40, sPlan, 18) && GvSig(0x169440, sGo, sizeof sGo) && GvSig(0x165D40, sAsk, 21) && GvSig(0x16A5D0, sFit, 15) && GvSig(0x54960, sPush, 14) && GvSig(0x401750, sCarry, 14)
         && H->installInlineHook(g_exe + 0x1719A0, (void*)KitWorkDetour, (void**)&g_origKitWork, sWork, sizeof sWork, "lua work on a site")
         && H->installInlineHook(g_exe + 0x167C40, (void*)KitPlanDetour, (void**)&g_origKitPlan, sPlan, sizeof sPlan, "lua machine plan for a site")
         && H->installInlineHook(g_exe + 0x169440, (void*)KitGoDetour, (void**)&g_origKitGo, sGo, sizeof sGo, "lua machine sent to a site")

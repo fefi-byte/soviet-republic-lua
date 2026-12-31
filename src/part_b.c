@@ -2235,11 +2235,13 @@ __declspec(dllexport) int TsmPluginStart(void)
 {
     g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, FENSTER_VERSION);
     g_uiv = FENSTER_VERSION;
+    if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 6u); g_uiv = 6; }
     if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 5u); g_uiv = 5; }
     if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 4u); g_uiv = 4; }     // older window.dll
     if (!g_ui) { g_ui = (const FensterApi*)H->consume(FENSTER_SERVICE, 3u); g_uiv = 3; }
     if (g_ui && g_uiv >= 4) g_ui->needs(&kNeedsView);
     if (g_ui && g_uiv >= 6) g_ui->needReasons(nv_reason);
+    if (g_ui && g_uiv >= 7) g_ui->needGoods(nv_good);
     if (g_ui && g_uiv < 5) LOG("ui: window.dll is older than 1.4 - windows of the game cannot be read or rearranged");
     GoodsCheck();
     if (g_ui) LOG("ui: window.dll found - ui.window{...} available"); else LOG("ui: window.dll not loaded - ui.* off");

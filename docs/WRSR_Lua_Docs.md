@@ -418,7 +418,7 @@ need_add{
 | `need_info(id[, building])` | `level`, `citizens`, and since loading `wished`, `buyers`, `missed`, `full` (list already had 7 entries), `bought` (tons); `available` = the good exists. With a building: level of the people there and `living_quality`, the change by it (0.05 = +5 %) |
 | `need_list()` | the active needs: list of `{ id, title, icon }` |
 
-- **Shown by itself**, nothing to do in the script: citizen window, residential building, population overview and the happiness tooltip in the top bar (value, and trips in vain of today and yesterday under "Reasons for decrease").
+- **Shown by itself**, nothing to do in the script: citizen window, residential building, population overview, the happiness tooltip in the top bar (value, and trips in vain of today and yesterday under "Reasons for decrease") and the window "Show overlays": level per home under the preferences of the citizens, stock of the shops under the access to goods (`window.dll` 1.11).
 - Levels are saved as `needs.bin` in the save folder. Children take over the level of their parents. Tourists, prisoners and orphans have no need of their own.
 - A shop needs a shelf for the good: `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 furniture` in the building.ini of a `$TYPE_SHOP`.
 - Create the good itself with `resource_add` (section 5.3).
@@ -633,7 +633,20 @@ It returns `true`, or `nil` and the reason. Not saved: call it in the script, it
 4. While kits are missing, no crane and no excavator is sent there. Other sites never get a kit.
 5. The building is finished: its kits are gone.
 
-`construction_kits(b)` returns `{ need =, there =, coming =, vehicle = }` for a site that needs kits, otherwise `nil`:
+`construction_kits(b)` returns `{ need =, there =, coming =, vehicle =, why = }` for a site that needs kits, otherwise `nil`. `why` says why a kit is missing (`nil` = all there or on the way):
+
+| `why` | Meaning |
+|---|---|
+| `"no_office"` | no construction office is assigned to the site |
+| `"no_kit"` | no kit is standing where it may be taken from (`fetch`) |
+| `"no_truck"` | none of the offices has an open truck |
+| `"truck_too_small"` | the open trucks of the offices cannot carry the kit |
+| `"by_hand"` | `fetch` is off and no office owns a kit |
+| `"old_offices"` | an old save with the old construction offices, they fetch nothing |
+| `"waiting"` | nothing is missing, the next truck without work takes it |
+
+An office whose places for vehicles are all taken fetches a kit too, one with a free place comes first.
+
 
 ```lua
 on_building_window(function(b, win)

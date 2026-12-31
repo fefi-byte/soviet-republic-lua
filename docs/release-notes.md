@@ -26,7 +26,7 @@ New since 0.9.1: the events of the game and the weather under your control, long
 
 **Construction kits**
 - `construction_kit{ type, vehicle, count }`: buildings that need a kit on their site. The kit is a vehicle of the mod: buy it at the customs house, store it, the construction offices bring it by themselves, it is used up when the building is finished
-- `construction_kits(b)`: how many are needed, there and on the way
+- `construction_kits(b)`: how many are needed, there and on the way, and why one is missing
 
 **Research**
 - `research_free(type)`: a building of your own does not wait for the research the game ties it to because of its goods
@@ -100,6 +100,7 @@ New since 0.9.1: the events of the game and the weather under your control, long
 **Rules and buildings**
 - a price rule with `set` stays fixed, whatever other rules do
 - own needs can change the living quality of the home (`living_quality`)
+- own needs appear in the window "Show overlays": level per home and stock of the shops, with icon and number on the map
 - `b.professional_limit`, `b.demolished`
 - in labs without student places all professors do research
 

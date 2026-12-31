@@ -25,7 +25,7 @@
 #include "tesmio_api.h"
 
 #define TAG "window"
-#define VERSION "1.10"
+#define VERSION "1.11"
 #define LOG(...) H->log(TAG "  " __VA_ARGS__)
 #define C3D "C3DDLL64.dll"
 
@@ -572,6 +572,7 @@ static void api_needReasons(int (*fn)(int, const wchar_t**, float*, int*)) { g_n
 #define REL(t) do { long long r = (unsigned char*)(t) - (st + k + 4); if (r != (int)r) ok = 0; int r4 = (int)r; memcpy(c + k, &r4, 4); k += 4; } while (0)
 #define CALL(f) do { BB(0x48,0xB8); unsigned long long a = (unsigned long long)(f); memcpy(c + k, &a, 8); k += 8; BB(0xFF,0xD0); } while (0)
 static int g_uok;
+#include "overlay.c"
 static void PatchNeeds(void)
 {
     static const struct { unsigned rva; int n; unsigned char s[9]; } S[3] = {
@@ -620,7 +621,7 @@ static void PatchHappy(void)
 #undef REL
 #undef CALL
 static const FensterApi kApi = { api_window, api_remove, api_show, api_visible, api_title, api_rect, api_getRect, api_serial,
-                                 api_find, api_add, api_set, api_get, api_findElem, api_clearAll, api_poll, api_drawingBuilding, api_openResearchTree, api_needs, api_windowName, api_rows, api_layout, api_layoutValue, api_needReasons };
+                                 api_find, api_add, api_set, api_get, api_findElem, api_clearAll, api_poll, api_drawingBuilding, api_openResearchTree, api_needs, api_windowName, api_rows, api_layout, api_layoutValue, api_needReasons, api_needGoods };
 
 // ---------------------------------------------------------------- 1.1: research tree (window kind 0x22)
 // The tree (exe+0x837310 -> 0x835230) is redrawn every frame; the game prints each year ($YEAR) five times, also for
@@ -964,7 +965,7 @@ __declspec(dllexport) int TsmPluginInit(const TsmHost* host, TsmPluginInfo* info
         if (CreateMutexA(0, 0, n) && GetLastError() == ERROR_ALREADY_EXISTS) { LOG("another window.dll is already running - this one (%s) stays off", VERSION); return 1; }
     }
     InitializeCriticalSection(&g_lock); InitializeCriticalSection(&g_fontLock);
-    H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 5u, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older LuaApiWaR.dll
+    H->provide(FENSTER_SERVICE, FENSTER_VERSION, &kApi); H->provide(FENSTER_SERVICE, 6u, &kApi); H->provide(FENSTER_SERVICE, 5u, &kApi); H->provide(FENSTER_SERVICE, 4u, &kApi); H->provide(FENSTER_SERVICE, 3u, &kApi);     // older LuaApiWaR.dll
     return 0;
 }
 #define IAT(sym, det, orig, label) ok &= H->patchIat(H->exeModule, C3D, sym, (void*)(det), (void**)&(orig), label) ? 1 : 0
@@ -995,7 +996,7 @@ __declspec(dllexport) int TsmPluginStart(void)
     g_ready = 1;
     PatchUniWindow(); PatchOver();
     PatchTreeYears();
-    e_Coll = (t_Coll)Sym("?Collision@C3D_PANEL2D@@QEAA_NVC3DVECTOR3@@MM@Z"); PatchNeeds(); PatchHappy(); g_uok = UInstall();
+    e_Coll = (t_Coll)Sym("?Collision@C3D_PANEL2D@@QEAA_NVC3DVECTOR3@@MM@Z"); PatchNeeds(); PatchHappy(); g_uok = UInstall(); PatchOverlay();
     LOG("ready - service \"%s\" v%u, drawing after exe+%X", FENSTER_SERVICE, FENSTER_VERSION, RVA_LAST_PAT);
     return 0;
 }

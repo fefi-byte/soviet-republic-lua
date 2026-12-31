@@ -311,6 +311,7 @@ static int nv_reason(int k, const wchar_t** text, float* percent, int* cases)
     if (k >= g_nneed) return 0; NeedDef* n = &g_need[k]; int c = n->day[0].n + n->day[1].n; float l = n->day[0].loss + n->day[1].loss; if (c <= 0) return 0;
     *text = n->missing[0] ? n->missing : n->title; *percent = l * 100 / c; *cases = c; return *percent > 0.09f;
 }
+static void* nv_good(int k) { return k < g_nneed ? g_need[k].rec : 0; }
 static const NeedsView kNeedsView = { nv_count, nv_active, nv_icon, nv_title, nv_person, nv_list, nv_all };
 static void NeedInstall(void)
 {

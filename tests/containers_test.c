@@ -7,6 +7,7 @@
 #include "../src/lua/lua.h"
 #include "../src/lua/lauxlib.h"
 #define KIT_TEST
+#define KIT_CARRY(truck, kit) 1
 #define CT_TEST
 #define B_TYPE 0x318
 #define VT_SIZE 0xA0C8

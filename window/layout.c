@@ -150,9 +150,10 @@ static int UMap(float* x0, float* x1, float* y0, float* y1, int text)      // te
 #define U_POSX (*(float*)(g_exe + 0xA08300))
 #define U_POSY (*(float*)(g_exe + 0xA08304))
 #define U_DIMX (*(float*)(g_exe + 0xA082F8))
-static t_Draw o_UDraw;
+static t_Draw o_UDraw; static int g_ovRec; static void OvSee(void);
 static void d_Draw(void* p, float a, float b, float c, float d, float e, char f)
 {
+    if (g_ovRec) OvSee();
     if (!g_uact || g_uown) { o_UDraw(p, a, b, c, d, e, f); return; }
     float x = U_POSX, y = U_POSY, w = U_DIMX, h = *(float*)(g_exe + 0xA082FC), x0 = x - w * 0.5f, x1 = x + w * 0.5f, y0 = y - h * 0.5f, y1 = y + h * 0.5f;
     URec(1, x0, x1, y0, y1, 0); if (!UMap(&x0, &x1, &y0, &y1, 0)) return;

@@ -672,6 +672,51 @@ $COST_RESOURCE workers 20
 - Old saves without the new logic of the construction offices: kits are not fetched from storages, bring them to the office.
 - **Without the mod** the game deletes the kits, wherever they are, says so once and goes on. **Without the plugin** the buildings need no kits, and a kit works like a tower crane.
 
+### 5.10 Containers without hand work (`container_supply`, 0.19.0)
+
+Keeps a container unloading facility supplied with a good: buys full containers at a customs house and lets the trucks of a distribution office bring them.
+
+```lua
+container_supply{ to = hall, good = "food", amount = 100 }                       -- hall: a building that unloads containers
+container_supply{ to = hall, good = "clothes", amount = 20, from = "east", size = "covered_20", max = 6 }
+container_supply{ to = hall, good = "food", amount = 0 }                         -- takes it back
+```
+
+**What the game does by itself, and what it does not** (measured in 1.2.0.9)
+- Every customs house sells full containers in its purchase window, filter *Containers*: 10', 20' and 40', each with one of the covered goods. The price is the price of the goods, the box is free. Empty ones are not for sale, there is no container for open goods or liquids. The research *Container standards* is not asked for there, it unlocks the two facilities.
+- An open truck, a container wagon or a ship on a line of the player takes them along with *load vehicles* at the customs house and *unload* at the facility.
+- The 60 workers of the unloading facility empty them into its warehouse. The box is gone after that, so nothing has to be taken back. From there the goods go on by factory connection, forklift or distribution office.
+- Nobody buys the next container, and distribution offices do not carry containers (the game says so in its own help). These two things are what `container_supply` adds. Nothing appears in a warehouse by itself.
+
+| Field | Meaning |
+|---|---|
+| `to` | the building. It has to unload containers: `container_facility(b) == "unload"` |
+| `good` | name of the good. One order per building and good, calling it again changes it |
+| `amount` | tonnes that have to be in its warehouse. If there is less, counting everything on its way, containers are bought. 0 takes the order back |
+| `from` | `"east"`, `"west"` or a customs house. Not given: the customs house that a distribution office of this facility has as a source, otherwise the nearest one |
+| `size` | part of the name of the container type (`"covered_10"`, `"_20"`, `"_40"`), `"=name"` for exactly one. Not given: the size with which the trucks of the offices carry most, without an office 20' |
+| `lot` | containers bought at a time. Not given: as many as fit on one truck |
+| `max` | containers of this order that are not unloaded yet, at most |
+
+It returns `true`, or `nil` and the reason. Not saved: call it in the script, it runs again on loading. At most 32 orders. Containers and trucks on their way are part of the save as always.
+
+**The trucks.** The player gives a distribution office the customs house as a source (*load*) and the facility as a target (*unload*); the list of goods of the facility stays empty there, that is right. Its open trucks then fetch the containers: customs house, facility, home. The office goes on with its other work, a truck takes what comes first. Without such an office the containers wait at the customs house for a line of the player.
+
+**What stops the buying:** enough is there or on its way (`"ok"`), as many containers on their way or not unloaded as the facility has places, or `max` (`"limit"`), no room in the warehouse (`"warehouse_full"`; the limit of the player for this good counts), no room at the customs house (`"no_room_at_customs"`), `"no_money"`, imports stopped or the customs house closed by a rule (`"border_closed"`), `"no_customs_house"`, `"not_sold"`, `"under_construction"`, `"gone"`. While the game is paused nothing is bought.
+
+| Call | Result |
+|---|---|
+| `container_supplies([b])` | list of orders: `building`, `good`, `amount`, `have` (tonnes in the warehouse), `coming_tonnes`, `standing` (containers at the facility), `on_the_way`, `at_customs`, `size`, `customs`, `state`, `bought`, `paid_usd`, `paid_rub` (since loading) |
+| `container_offers([good])` | what the customs houses sell in containers now: `{ size =, text =, good =, tonnes =, usd =, rub = }`, `text` is the number of the name for `game_text` |
+| `container_facility(b)` | `"unload"`, `"load"` or `nil` |
+| `container_offices(true)` | distribution offices carry **all** containers between their buildings, not only those of an order: bought by hand at the customs house, or from a loading facility to the customs house for export. Off after loading, call it in the script |
+
+- Example with a button in the window of the facility and a list of all goods: `examples/container_supply.lua`.
+- Price and import statistics are those of the purchase window. Selling a full container at a customs house pays for the goods, not for the box.
+- Only road offices send trucks. Rail offices do not carry containers; trains and ships on lines do.
+- An open truck of an office that still has other cargo on it does not go. The game leaves such trucks standing, too.
+- **Without the plugin** nothing is bought any more. Containers stay where they are, a truck that is on its way finishes its trip, and the containers left at the customs house can be fetched by a line.
+
 ## 6. Actions
 
 From events, callbacks and the console, also while the game is paused:
@@ -875,6 +920,7 @@ Not tested in the running game: loans with `calendar_stretch`, snow slowing down
 | File | Content |
 |---|---|
 | `tutorial/` | the scripts of [Getting started](Getting_Started.md), 01 to 08, and the mod `factory_of_the_month`: settings, texts, a rule kept in the save, a research |
+| `container_supply.lua` | a button in the window of every container unloading facility: choose the goods and tonnes that have to arrive in containers |
 | `factory_lines.lua` | several production lines in one factory, workers shared out with sliders |
 | `ui_bonus_button.lua` | a button in the factory window with the sum of all rules, behind it the list by source |
 | `licence.lua` | 100,000 $ per month, otherwise licence factories stop, with a status text; retried daily |

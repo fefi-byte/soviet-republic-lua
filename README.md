@@ -33,6 +33,7 @@ Save the file, load your republic, done.
 | **Citizens** | your own needs with shops, happiness by supply, births, aging, life expectancy, escapes, crime, sickness | 5.2, 5.4, 10.3 |
 | **Research** | your own research in the tree, tied to a building, paid in material | 5.1, 10.4 |
 | **Vehicles** | speed, capacity, power, fuel, wear, cost, years per type or kind | 5.7 |
+| **Containers** | keeps an unloading facility supplied: buys full containers at the customs house, distribution offices bring them | 5.10 |
 | **Construction kits** | buildings that need a kit from the customs house on their site; the construction offices bring it | 5.9 |
 | **Service vans** | your own service offices that send vans to other buildings | 12.1 |
 | **Water** | a treatment plant that supplies everything around it, no pipes | 5.5 |

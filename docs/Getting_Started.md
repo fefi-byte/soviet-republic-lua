@@ -388,4 +388,4 @@ for _, r in ipairs(rules()) do print(r.target, r.source, r.mul) end
 | a factory with several production lines | [9.1](WRSR_Lua_Docs.md#91-several-lines-in-one-factory-factory_lines) |
 | to change a number of the game | [10.1](WRSR_Lua_Docs.md#101-single-numbers-game_value) |
 
-Complete mods built with this API: [W&R++](https://github.com/fefi-byte/Workers-and-Resources-Soviet-Republic-Plus-Plus).
+Complete mods built with this API: [W&R++](https://github.com/fefi-byte/Workers-and-Resources-Soviet-Republic-Plus-Plus), two of them also on Steam ([Five-Year Plan](https://steamcommunity.com/sharedfiles/filedetails/?id=3867909890), [New Industry](https://steamcommunity.com/sharedfiles/filedetails/?id=3867910573)).

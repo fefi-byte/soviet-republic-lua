@@ -84,7 +84,9 @@ Found something? Open an issue with `tesmioloader.log`, your version and what yo
 
 ## Install
 
-The [release](https://github.com/fefi-byte/soviet-republic-lua/releases) holds the API and nothing else: `LuaApiWaR.dll`, `window.dll` and the licences. No buildings, no goods, no scripts. The version is in its name, older ones are in the [changelog](docs/Changelog.md).
+**With Steam:** subscribe to [WaR:SR Lua API](https://steamcommunity.com/sharedfiles/filedetails/?id=3867908479), then step 2. Your own scripts still go to the folders of step 4.
+
+**By hand:** The [release](https://github.com/fefi-byte/soviet-republic-lua/releases) holds the API and nothing else: `LuaApiWaR.dll`, `window.dll` and the licences. No buildings, no goods, no scripts. The version is in its name, older ones are in the [changelog](docs/Changelog.md).
 
 1. Copy `LuaApiWaR.dll` and `window.dll` to `tesmioloader/plugins/`.
 2. `tesmioloader.ini`, section `[plugins]`: `LuaApiWaR=1` and `window=1`. For own goods also `resources=1`.

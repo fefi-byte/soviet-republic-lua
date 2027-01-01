@@ -452,6 +452,7 @@ resource_add{
 - Then: `$PRODUCTION books 0.01` and `$CONSUMPTION` in a building.ini, `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 books` for a shelf in a shop, `need_add{...}` to make citizens want it.
 - Older saves work with new goods, also when their order changes. A save made with the good needs it from then on: without it the game crashes while loading. LuaApiWaR.dll says so beforehand and names the missing goods.
 - A good that is also in `resources.ini` is taken from there.
+- **How heavy is it?** Goods are counted in tonnes only. What differs is how many tonnes fit into one unit of space: `fields = { class = "covered, 0.2" }` (way of transport, tonnes per unit), with `like` and with `transport`. It counts for storages, trucks, wagons and containers. Measured with a 10 foot container: 0.2 holds 1.6 t, electronics (0.35) 2.8 t, 1.5 holds 12 t. Goods of the game: plastics 0.25, chemicals 0.3, electronics 0.35, food and clothes 0.5, fabric 0.7, crops 0.8, steel, wood, coal and oil 1. How much a citizen buys at once is `amount` in `need_add`, in tonnes.
 - In a save from before the good existed the price list of the trade window shows 0 until the next day begins: it shows the prices of the daily statistics. The price itself is right at once.
 
 **From scratch, without `like`:** give `transport` instead, the rest is the same. The good gets the usual figures of the game for this way of transport (storage takes 0.5 t per unit for covered, electronics 0.35) and a neutral market. `icon` borrows a picture as long as there is none of your own.

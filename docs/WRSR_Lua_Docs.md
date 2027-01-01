@@ -442,6 +442,7 @@ resource_add{
 
 | Field | What |
 |---|---|
+| `kind` | group of the good: `raw`, `goods`, `consumer` (food, clothes), `parts` (components), `electronics`. The game hardly uses it, it does not make citizens buy the good (that is `need_add`) and does not change the transport. Other mods can read it with `resource_added()` |
 | `icon` | good of the game whose picture is used while there is none of your own. Own picture: 48 x 48 PNG `media_soviet/resources/<name>.png` in the mod folder |
 | `customs` | `"both"` (default), `"west"`, `"east"`, or `false` = do not touch the customs houses |
 | `cargo` | `"none"`, `"open"`, `"bulk"`, `"auto"`; own models of the load, see the TesmioLoader documentation of resources.ini |
@@ -451,6 +452,18 @@ resource_add{
 - Then: `$PRODUCTION books 0.01` and `$CONSUMPTION` in a building.ini, `$STORAGE_SPECIAL RESOURCE_TRANSPORT_COVERED 30 books` for a shelf in a shop, `need_add{...}` to make citizens want it.
 - Older saves work with new goods, also when their order changes. A save made with the good needs it from then on: without it the game crashes while loading. LuaApiWaR.dll says so beforehand and names the missing goods.
 - A good that is also in `resources.ini` is taken from there.
+- In a save from before the good existed the price list of the trade window shows 0 until the next day begins: it shows the prices of the daily statistics. The price itself is right at once.
+
+**From scratch, without `like`:** give `transport` instead, the rest is the same. The good gets the usual figures of the game for this way of transport (storage takes 0.5 t per unit for covered, electronics 0.35) and a neutral market. `icon` borrows a picture as long as there is none of your own.
+
+```lua
+resource_add{
+  name = "books", title = { de = "Bücher", en = "Books" },
+  transport = "covered", kind = "consumer", icon = "fabric",
+  price = { rub = 900, usd = 300 },
+  fields = { class = "general" },             -- cable cars too
+}
+```
 
 `resource_added()` returns all goods made this way, also those of other mods: a list of `{ name = "books", kind = "consumer", title = { de = ..., en = ... } }` (0.13.1). With it a mod can treat them like the goods of the game, for example every consumer good.
 
@@ -927,7 +940,7 @@ Version 0.9.0 was tested in the running game without other Lua mods, with a save
 
 - `research_only`, `research_requires`, `research_material`, `take_connected`: checked with the real code outside the game
 - the car dealer fix: no save with a dealer was at hand
-- `resource_add` with `transport` (a good from scratch) and own 3D models of the load
+- `resource_add` with own 3D models of the load (a good from scratch with `transport` was tested with 0.19.2)
 
 New in 0.9.1, tested the same way: compressed saves, switching between saves and to a new game, own windows after loading, time limit, `load`, tables with references back, rules with `days`. `tests/run.sh` checks time limit, `load` and the saving of tables outside the game.
 

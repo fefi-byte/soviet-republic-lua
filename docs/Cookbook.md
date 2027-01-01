@@ -278,7 +278,7 @@ calendar_stretch(2)                                              -- the date goe
 
 ## Goods, needs, buildings
 
-Recipes with \* were tried in the game by Claude (AI) only, not yet by me.
+Recipes with \* were tried in the game by Claude (AI) only, not yet by me. Production lines, kits and containers are **still largely untested**: copy your save first.
 
 **A good the citizens want** \*
 

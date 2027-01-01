@@ -4,7 +4,7 @@ Kits, containers, production lines and names in the language of the player.
 
 **Install:** copy the folder `tesmioloader` over the one of the TesmioLoader, set `LuaApiWaR=1` and `window=1` under `[plugins]` in `tesmioloader.ini` (for own goods also `resources=1`). Your own scripts, settings and saves stay. Coming from 0.9 or older: delete `lua.dll` and `fenster.dll`.
 
-> **Test status:** everything new in this version was tried in the game by Claude (AI) only, not yet by me. Make a copy of your save first, and tell me in the issues what works and what does not.
+> **Test status:** everything new in this version was tried in the game by Claude (AI) only, not yet by me. Construction kits, containers and production lines are **still largely untested**: only parts of them have been tried at all. Make a copy of your save first, and tell me in the issues what works and what does not.
 
 ## New since 0.17.2
 

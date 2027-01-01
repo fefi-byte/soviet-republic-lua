@@ -4,7 +4,7 @@ The newest version is at the top. Only versions with a release are listed.
 
 ## 0.19.2 (January 2027)
 
-> Everything new in this version was tried in the game by Claude (AI) only, not yet by me (fefi-byte).
+> Everything new in this version was tried in the game by Claude (AI) only, not yet by me (fefi-byte). Construction kits, containers and production lines are **still largely untested**: only parts of them have been tried at all.
 
 **Construction kits**
 - `construction_kit{ type, vehicle, count, fetch }`: buildings that need a kit on their site. The kit is a vehicle of the mod: the player buys it at the customs house, the construction offices fetch it, it is used up when the building is finished

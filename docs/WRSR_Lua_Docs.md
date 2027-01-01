@@ -607,7 +607,7 @@ Buildings and vehicles come from a workshop item ([3.2](#32-mods-in-the-steam-wo
 
 ### 9.1 Several lines in one factory (`factory_lines`)
 
-> **Test status:** tried in the game by Claude (AI) only, not yet by me.
+> **ATTENTION: still largely untested.** So far only Claude (AI) has tried parts of it in the game, I have not yet. Copy your save first.
 
 For the game a factory is one recipe: if one raw material is missing, everything stops. With lines each product runs on its own, and you decide how the workers are shared out.
 
@@ -637,7 +637,7 @@ end)
 
 ### 9.2 Construction kits (`construction_kit`)
 
-> **Test status:** tried in the game by Claude (AI) only, not yet by me.
+> **ATTENTION: still largely untested.** So far only Claude (AI) has tried parts of it in the game, I have not yet. Copy your save first.
 
 Buildings that cannot be built without a kit: a crate somebody has to buy, store and drive to the site. The kit is an ordinary **vehicle** of your mod, not a good, so a save stays usable without the mod.
 
@@ -718,7 +718,7 @@ $COST_RESOURCE workers 20
 
 ### 9.3 Containers (`container_orders`, `container_supply`)
 
-> **Test status:** tried in the game by Claude (AI) only, not yet by me.
+> **ATTENTION: still largely untested.** So far only Claude (AI) has tried parts of it in the game, I have not yet. Copy your save first.
 
 **The short way: no window of your own**
 
@@ -1208,7 +1208,7 @@ Who has tried what, as of version 0.19.2:
 | Calendar | loans with `calendar_stretch` |
 | Other | the car dealer fix, a filter workshop in its first seconds after construction |
 
-The chapters that belong to the second line are marked with **Test status**. If you use one of them, a short report in the issues helps: what you did and whether it worked.
+The chapters that belong to the second line are marked with **Test status**. Production lines, construction kits and containers ([chapter 9](#9-production-and-supply)) are new and **still largely untested**. If you use one of them, a short report in the issues helps: what you did and whether it worked.
 
 ## 14. Examples
 

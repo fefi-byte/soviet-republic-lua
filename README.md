@@ -28,13 +28,13 @@ Save the file, load your republic, done.
 | Area | What you get | Reference |
 |---|---|---|
 | **Factories** | productivity, recipe in and out, machine and building wear per type, good, building, education or city/area. No free tonnes: output never exceeds input | [4](docs/WRSR_Lua_Docs.md#4-rules) |
-| **Production lines** \* | one factory, several goods, each line with its own share of the workers | [9.1](docs/WRSR_Lua_Docs.md#91-several-lines-in-one-factory-factory_lines) |
+| **Production lines** \*\* | one factory, several goods, each line with its own share of the workers | [9.1](docs/WRSR_Lua_Docs.md#91-several-lines-in-one-factory-factory_lines) |
 | **Trade** | rouble and dollar prices, fixed prices, inflation, goods that only one border trades | [4](docs/WRSR_Lua_Docs.md#4-rules), [6](docs/WRSR_Lua_Docs.md#6-actions) |
 | **Goods** | your own goods with price, storage and look, no `resources.ini` to edit | [8.1](docs/WRSR_Lua_Docs.md#81-goods-resource_add) |
 | **Citizens** | your own needs with shops, shown in all windows; happiness by supply | [8.2](docs/WRSR_Lua_Docs.md#82-needs-of-the-citizens-need_add), [10.2](docs/WRSR_Lua_Docs.md#102-happiness-by-supply-happiness_model) |
 | **Research** | your own research in the tree, tied to a building, paid in material | [8.3](docs/WRSR_Lua_Docs.md#83-research-research_add), [10.7](docs/WRSR_Lua_Docs.md#107-research-and-labs) |
-| **Construction kits** \* | buildings that need a kit from the customs house on their site; the construction offices bring it | [9.2](docs/WRSR_Lua_Docs.md#92-construction-kits-construction_kit) |
-| **Containers** \* | distribution offices buy full containers at the customs house and bring them to an unloading facility | [9.3](docs/WRSR_Lua_Docs.md#93-containers-container_orders-container_supply) |
+| **Construction kits** \*\* | buildings that need a kit from the customs house on their site; the construction offices bring it | [9.2](docs/WRSR_Lua_Docs.md#92-construction-kits-construction_kit) |
+| **Containers** \*\* | distribution offices buy full containers at the customs house and bring them to an unloading facility | [9.3](docs/WRSR_Lua_Docs.md#93-containers-container_orders-container_supply) |
 | **Water** \* | a treatment plant that supplies everything around it, no pipes | [9.4](docs/WRSR_Lua_Docs.md#94-waterworks-without-pipes-water_supply) |
 | **Service vans** \* | your own service offices that send vans to other buildings | [9.5](docs/WRSR_Lua_Docs.md#95-service-vehicles-service_) |
 | **Dozens of single numbers** \* | births, aging, life expectancy, escapes, crime, sickness, fuel, heating, food, clothes, construction speed, tourists ... | [10.1](docs/WRSR_Lua_Docs.md#101-single-numbers-game_value) |
@@ -44,6 +44,8 @@ Save the file, load your republic, done.
 | **Calendar** \* | longer days, only the date slows down, trucks and workers keep their pace | [10.6](docs/WRSR_Lua_Docs.md#106-calendar) |
 | **Windows** | your own windows, rows in building windows, rearranging the game's windows | [11](docs/WRSR_Lua_Docs.md#11-windows) |
 | **For modders** | settings (F8) with a tab per mod, data saved with the game, live console, reload when a script changes, mods straight from workshop items | [3.1](docs/WRSR_Lua_Docs.md#31-your-own-mod), [7](docs/WRSR_Lua_Docs.md#7-saving-with-the-game), [12](docs/WRSR_Lua_Docs.md#12-console-and-testing) |
+
+\*\* **ATTENTION: still largely untested.** So far only Claude (AI) has tried parts of it in the game, I have not yet. Copy your save first.
 
 \* **Tried in the game by Claude (AI) only, not yet by me.** The rest I have played with in normal games. Who has tried what in detail: [13.2](docs/WRSR_Lua_Docs.md#132-what-has-been-tested). Reports are welcome.
 

@@ -22,4 +22,6 @@ int TsmPluginStart(void)                     // not in TsmPluginInit: window.dll
 - `FE_TEXT`, `FE_BUTTON`, `FE_IMAGE`, `FE_CHECK`, `FE_BAR`: see `window_api.h`. Coordinates are pixels, elements count from the content of the window.
 - All functions may be called from any thread. Windows can be moved and closed by the player; clicks on them do not reach the game.
 - **Clicks:** `poll()` hands out every event once. When the Lua API runs as well, it fetches them - then use `get()` for check boxes and `visible()` for a closed window, and do not call `poll()` yourself. Events for several plugins at the same time are not possible yet.
+- **Versions:** `window.dll` answers to the version you ask for (3 to 7 in 1.11). Ask for the one your header has and fall back to an older one if you can do without the new functions; the table only ever grows at the end.
+- `needs`, `needReasons` and `needGoods` belong to the Lua API: it hands over the needs of the citizens, `window.dll` draws them into the windows and overlays of the game.
 - "Fenster" is German for window; the names in the header and of the service stay as they are.

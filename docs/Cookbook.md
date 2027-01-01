@@ -8,14 +8,17 @@ New to this? Start with [Getting started](Getting_Started.md). All fields and fu
 |---|---|
 | [Factories](#factories) | faster, cheaper, one city only, full shifts, no money, tools |
 | [Prices and trade](#prices-and-trade) | fixed, by season, by your own production, closed border, currency reform |
-| [Citizens](#citizens) | births, holidays, warnings, less drinking |
-| [Vehicles](#vehicles) | faster, longer on sale, thirstier |
-| [Weather, events, calendar](#weather-events-calendar) | hard winters, no earthquakes, an epidemic, longer days |
-| [Research](#research) | give it away, faster in one city, order |
+| [Citizens](#citizens) \* | births, holidays, warnings, less drinking |
+| [Vehicles](#vehicles) \* | faster, longer on sale, thirstier |
+| [Weather, events, calendar](#weather-events-calendar) \* | hard winters, no earthquakes, an epidemic, longer days |
+| [Goods, needs, buildings](#goods-needs-buildings) | a good citizens buy, how much fits in, production lines, kits, containers |
+| [Research](#research) | give it away, faster, a reward |
 | [Windows and keys](#windows-and-keys) | lines, buttons, other texts, a key |
 | [Patterns](#patterns) | once per save, every five years, in 30 days, by chance |
 | [Several mods](#several-mods) | share values, work without the other one |
 | [Console one-liners](#console-one-liners) | look things up while the game runs |
+
+\* tried in the game by Claude (AI) only, not yet by me
 
 ## Factories
 
@@ -231,15 +234,6 @@ on_load(trains)
 on_research_done(trains)
 ```
 
-**A hut that needs a kit from the customs house**
-
-```lua
-construction_kit{ type = "/my_hut", vehicle = "/my_kit" }          -- the kit is a vehicle of the mod, see section 5.9 of the reference
-on_building_built(function(b)
-  if b.type:find("/my_hut", 1, true) then notify("New land", "The kit is used up, the hut is ready.") end
-end)
-```
-
 ## Weather, events, calendar
 
 **A really hard winter every five years**
@@ -282,6 +276,77 @@ end)
 calendar_stretch(2)                                              -- the date goes at half speed, everything else as before
 ```
 
+## Goods, needs, buildings
+
+Recipes with \* were tried in the game by Claude (AI) only, not yet by me.
+
+**A good the citizens want** \*
+
+Two files in a folder of your own, `plugins/lua/mods/books/`. This is all it takes for the good, its price, the demand, the bars in all windows and the overlays:
+
+```lua
+-- resources/books.lua
+resource_add{ name = "books", title = { de = "Bücher", en = "Books" }, like = "eletronics", kind = "consumer", price = { rub = 900, usd = 300 } }
+```
+
+```lua
+-- main.lua
+need_add{ id = "books", resource = "books", title = { de = "Bücher", en = "Books" }, icon = "editor/status_culture.png",
+  amount = 0.002, effects = { culture = { 0.05, 0 } } }              -- 2 kg per purchase, culture goes up by 5 points
+```
+
+A new good needs a restart of the game. The citizens can only buy it in a shop that has a shelf for it, that is a building of your own ([8.1](WRSR_Lua_Docs.md#81-goods-resource_add)).
+
+**Heavy or bulky goods** \*
+
+```lua
+-- resources/books.lua: 0.6 tonnes per unit of space; food has 0.5, steel 1
+resource_add{ name = "books", title = "Books", like = "eletronics", price = { rub = 900, usd = 300 }, fields = { class = "covered, 0.6" } }
+```
+
+**One factory, three goods** \*
+
+```lua
+factory_lines{ type = "/my_factory", lines = {                         -- tonnes per day with all workers on this line
+  food    = { output = { food = 2.0 },    input = { plants = 8.0 } },
+  fabric  = { output = { fabric = 0.8 },  input = { plants = 6.4 } },
+  clothes = { output = { clothes = 0.4 }, input = { fabric = 1.2 } },
+} }
+on_load(function()
+  for _, b in ipairs(buildings{ type = "/my_factory" }) do line_shares(b, { food = 0.6, fabric = 0.2, clothes = 0.2 }) end
+end)
+```
+
+**A hut that needs a kit from the customs house** \*
+
+```lua
+construction_kit{ type = "/my_hut", vehicle = "/my_kit", fetch = "customs" }          -- the kit is a vehicle of the mod
+on_building_window(function(b, win)
+  local k = construction_kits(b)
+  if k and k.why then win:text{ text = "No kit yet: " .. k.why, color = "#A05000" } end
+end)
+```
+
+**Distribution offices that buy full containers** \*
+
+```lua
+container_orders(true)        -- the player ticks the goods in the window of the office
+container_offices(true)       -- its open trucks carry the containers
+```
+
+**Names in two languages, no sewer, no research** \*
+
+```lua
+local german = (game_text(19047) or ""):find("Forschungsbaum", 1, true)
+if german then building_title("/my_hut", "Holzhaus") end               -- $NAME_STR holds the English name
+cesspit{ type = "/my_hut" }
+```
+
+```lua
+-- research/free.lua: this building does not wait for a research of the game
+research_free("/my_factory")
+```
+
 ## Research
 
 **A present for the start**
@@ -312,7 +377,7 @@ on_research_done(function(r)
 end)
 ```
 
-Your own research: [`examples/tutorial/factory_of_the_month/research/medals.lua`](../examples/tutorial/factory_of_the_month/research/medals.lua) and section 5.1 of the reference.
+Your own research: [`examples/tutorial/factory_of_the_month/research/medals.lua`](../examples/tutorial/factory_of_the_month/research/medals.lua) and [8.3](WRSR_Lua_Docs.md#83-research-research_add) of the reference.
 
 ## Windows and keys
 
@@ -432,15 +497,15 @@ Mods run in alphabetical order. In `on_load` all of them are there.
 **Ask for a new enough version of the API**
 
 ```lua
-if not (api_version and api_version("0.17")) then
-  on_load(function() notify("My mod", "Please update the Lua API (0.17 or newer).") end)
+if not (api_version and api_version("0.19")) then
+  on_load(function() notify("My mod", "Please update the Lua API (0.19 or newer).") end)
   return
 end
 ```
 
 ## Console one-liners
 
-Write one of these into `plugins/lua/console/command.lua` and look at `answer.txt` next to it (section 8 of the reference).
+Write one of these into `plugins/lua/console/command.lua` and look at `answer.txt` next to it ([12.1](WRSR_Lua_Docs.md#121-console) of the reference).
 
 | Line | Shows |
 |---|---|

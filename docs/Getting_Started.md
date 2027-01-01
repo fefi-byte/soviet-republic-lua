@@ -59,7 +59,7 @@ You see a message in the game, and the line in `tesmioloader.log`.
 
 - `on_load(function() ... end)` means: run this when the save is loaded. Outside of it the script itself runs, a moment earlier.
 - `notify` talks to the player, `log` talks to you.
-- `world` knows the date, the money and more ([section 5](WRSR_Lua_Docs.md#5-reading-game-data)).
+- `world` knows the date, the money and more ([section 5](WRSR_Lua_Docs.md#5-reading-the-game)).
 
 **Try it:** show `world.rub` as well. Save the file and watch the message come again.
 
@@ -157,7 +157,7 @@ on_month(function()
 end)
 ```
 
-`buildings{ ... }` returns a list. It takes the same words as a rule: `type`, `kind`, `resource`, `area`. What a building knows (`b.workers`, `b.storage`, `b.efficiency` ...) is in [section 5](WRSR_Lua_Docs.md#buildings), the kinds are in [section 12](WRSR_Lua_Docs.md#12-reference-building-kinds-kind).
+`buildings{ ... }` returns a list. It takes the same words as a rule: `type`, `kind`, `resource`, `area`. What a building knows (`b.workers`, `b.storage`, `b.efficiency` ...) is in [section 5.2](WRSR_Lua_Docs.md#52-buildings), the kinds are in [section 15](WRSR_Lua_Docs.md#15-building-kinds).
 
 **Try it:** list the residential buildings (`kind = 2`) with `b.living_quality` below 0.8.
 
@@ -363,12 +363,13 @@ for _, r in ipairs(rules()) do print(r.target, r.source, r.mul) end
 |---|---|
 | nothing at all, not even in the log | the file is not in `plugins/lua`, does not end in `.lua` (`.lua.txt`?), or `LuaApiWaR=1` is missing in `tesmioloader.ini` |
 | the rule does nothing | wrong name. Look it up: `= table.concat(building_types("fabric"), "\n")`, `= table.concat(resources(), " ")` |
-| `output` does not go up any further | a factory may not put out more tonnes than it takes in ([mass cap](WRSR_Lua_Docs.md#mass-cap-038-always-on)). Take `productivity` or lower `input` |
+| `output` does not go up any further | a factory may not put out more tonnes than it takes in ([mass cap](WRSR_Lua_Docs.md#45-mass-cap)). Take `productivity` or lower `input` |
 | the price has not changed yet | the game calculates its prices every few days |
 | the effect grows with every load | a rule with `days` or `save = true` directly in the script (step 3) |
 | a number is 0 again after loading | it was not in `data` |
 | `building no longer exists` | the building was demolished. Do not keep `b` for long, save `b.key` |
 | the new research is missing | load the save again |
+| your good or research is missing, no error in the log | the mod folder has no `main.lua` |
 | `time limit exceeded` | one call took longer than 200 ms: loop over all buildings once a day, not in every window |
 
 **4. Try things faster:** `debug_set_day(365)` in the console jumps to the end of the year, the next day `on_month` and `on_year` run. Only in a copy of your save.
@@ -376,7 +377,15 @@ for _, r in ipairs(rules()) do print(r.target, r.source, r.mul) end
 ## Where to go from here
 
 - [Cookbook](Cookbook.md): short scripts for "I want to ..."
-- [Reference](WRSR_Lua_Docs.md): every function and field
-- [`examples`](../examples): longer scripts, described in [section 11](WRSR_Lua_Docs.md#11-examples)
-- Own goods and needs: [section 5.3](WRSR_Lua_Docs.md#53-your-own-good-resource_add-071) and [5.2](WRSR_Lua_Docs.md#52-your-own-need-need_add-070)
-- A mod with buildings for the Steam workshop: [section 3.1](WRSR_Lua_Docs.md#31-your-own-mod-060)
+- [Reference](WRSR_Lua_Docs.md): every function and field, with a list [from A to Z](WRSR_Lua_Docs.md#16-all-functions-from-a-to-z)
+- [`examples`](../examples): longer scripts, described in [section 14](WRSR_Lua_Docs.md#14-examples)
+
+| You want | Look here |
+|---|---|
+| a good of your own that citizens buy | [`examples/mods/books`](../examples/mods/books) (two lines of Lua), [8.1](WRSR_Lua_Docs.md#81-goods-resource_add) and [8.2](WRSR_Lua_Docs.md#82-needs-of-the-citizens-need_add) |
+| a research of your own | step 9 and [8.3](WRSR_Lua_Docs.md#83-research-research_add) |
+| a mod with buildings for the Steam workshop | [3.2](WRSR_Lua_Docs.md#32-mods-in-the-steam-workshop) |
+| a factory with several production lines | [9.1](WRSR_Lua_Docs.md#91-several-lines-in-one-factory-factory_lines) |
+| to change a number of the game | [10.1](WRSR_Lua_Docs.md#101-single-numbers-game_value) |
+
+Complete mods built with this API: [W&R++](https://github.com/fefi-byte/Workers-and-Resources-Soviet-Republic-Plus-Plus).

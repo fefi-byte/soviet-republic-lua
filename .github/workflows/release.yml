@@ -23,4 +23,10 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" build/*.zip --title "WRSR Lua ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+        run: |
+          ls -la build/*.zip
+          for try in 1 2 3; do
+            if out=$(gh release create "${GITHUB_REF_NAME}" build/*.zip --title "WRSR Lua ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md 2>&1); then echo "$out"; exit 0; fi
+            echo "::error::$(echo "$out" | tr "\n" " ")"; sleep 20
+          done
+          exit 1
